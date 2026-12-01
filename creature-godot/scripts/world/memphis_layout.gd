@@ -25,6 +25,11 @@ const OLD_WORLD_RECT := Rect2i(20, 80, 32, 24)
 ## east of Front St with a clear pad (no road overlap, room for the wide base).
 const PYRAMID_TILE := Vector2i(27, 24)
 const PYRAMID_PAD := Rect2i(24, 21, 7, 7)
+## Walkable drop-off on the south plaza (y+ is south). Outside the blocked 3x3
+## (26..28, 23..25) and just past the Pyramid's 5.6-wide visual base.
+const DEPOSIT_PAD_TILE := Vector2i(27, 27)
+## Walkable cargo pad east of the FedEx hub, off the runway (y=90).
+const FEDEX_DROP_PAD := Vector2i(71, 84)
 
 ## Ordered: first matching rect wins (sub-zones like The Dump are checked by
 ## GameConfig.region_for_tile before this list). "tint" quads are layered in

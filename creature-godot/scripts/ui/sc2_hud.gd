@@ -51,6 +51,8 @@ var _upgrade_buttons: Array[Button] = []
 var _smoker_upgrade_button: Button
 var _hud_action_accum := 0.0
 const HUD_ACTION_INTERVAL := 0.2
+var _haul_hint: Button
+var _deposit_banner: Button
 
 func _ready() -> void:
 	theme = preload("res://assets/themes/sc2_theme.tres")
@@ -71,6 +73,7 @@ func _ready() -> void:
 	_build_admin_panel()
 	_setup_action_buttons()
 	_mount_pyramid_hud()
+	_build_haul_hint()
 	NetworkService.announcement_received.connect(_on_announcement_received)
 	GameState.player_stats_changed.connect(_refresh_stats)
 	GameState.toast_requested.connect(_show_toast)
@@ -418,6 +421,7 @@ func _update_money_buttons(c: Creature) -> void:
 		if special_button.text != house_text:
 			special_button.text = house_text
 	_update_pyramid_action_buttons(c)
+	_update_haul_hint(c)
 
 func _setup_action_buttons() -> void:
 	become_button.visible = false
@@ -533,6 +537,84 @@ func _on_eat_pressed() -> void:
 func _mount_pyramid_hud() -> void:
 	_pyramid_hud = preload("res://scenes/ui/pyramid_hud.tscn").instantiate()
 	add_child(_pyramid_hud)
+
+
+func _build_haul_hint() -> void:
+	_haul_hint = Button.new()
+	_haul_hint.name = "HaulHint"
+	_haul_hint.visible = false
+	_haul_hint.focus_mode = Control.FOCUS_NONE
+	_haul_hint.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_haul_hint.offset_left = -180.0
+	_haul_hint.offset_top = -118.0
+	_haul_hint.offset_right = 180.0
+	_haul_hint.offset_bottom = -70.0
+	_haul_hint.add_theme_font_size_override("font_size", 16)
+	_style_banner_button(_haul_hint, Color(0.12, 0.28, 0.38, 0.92), Color(0.45, 0.92, 1.0), Color(0.92, 0.98, 1.0))
+	_haul_hint.pressed.connect(_on_haul_hint_pressed)
+	add_child(_haul_hint)
+	_deposit_banner = Button.new()
+	_deposit_banner.name = "DepositBanner"
+	_deposit_banner.visible = false
+	_deposit_banner.focus_mode = Control.FOCUS_NONE
+	_deposit_banner.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_deposit_banner.offset_left = -200.0
+	_deposit_banner.offset_top = -176.0
+	_deposit_banner.offset_right = 200.0
+	_deposit_banner.offset_bottom = -120.0
+	_deposit_banner.add_theme_font_size_override("font_size", 20)
+	_style_banner_button(_deposit_banner, Color(0.85, 0.68, 0.12, 0.95), Color(1.0, 0.92, 0.35), Color(0.08, 0.05, 0.0))
+	_deposit_banner.pressed.connect(_on_deposit_pressed)
+	add_child(_deposit_banner)
+
+
+func _style_banner_button(btn: Button, fill: Color, border: Color, font_color: Color) -> void:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = fill
+	sb.border_color = border
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(10)
+	sb.content_margin_left = 14
+	sb.content_margin_right = 14
+	sb.content_margin_top = 8
+	sb.content_margin_bottom = 8
+	btn.add_theme_stylebox_override("normal", sb)
+	var hover := sb.duplicate()
+	hover.bg_color = fill.lightened(0.12)
+	btn.add_theme_stylebox_override("hover", hover)
+	btn.add_theme_stylebox_override("pressed", hover)
+	btn.add_theme_color_override("font_color", font_color)
+	btn.add_theme_color_override("font_hover_color", font_color)
+	btn.add_theme_color_override("font_pressed_color", font_color)
+
+
+func _update_haul_hint(c: Creature) -> void:
+	if _deposit_banner:
+		var can_dep := c.has_method("can_deposit_now") and c.can_deposit_now()
+		_deposit_banner.visible = can_dep
+		if can_dep:
+			var lab := "DEPOSIT  —  %s" % c.deposit_label().replace("Deposit ", "")
+			if c.has_method("_standing_on_deposit_pad") and c._standing_on_deposit_pad():
+				lab = "ON THE PAD  —  %s" % c.deposit_label()
+			if _deposit_banner.text != lab:
+				_deposit_banner.text = lab
+	if not _haul_hint:
+		return
+	var tiles := c.pyramid_haul_tiles() if c.has_method("pyramid_haul_tiles") else -1
+	var show := tiles >= 0 and not (c.has_method("can_deposit_now") and c.can_deposit_now())
+	_haul_hint.visible = show
+	if show:
+		var lab := "Haul to the Pyramid  ·  %d tiles  ▸" % tiles
+		if _haul_hint.text != lab:
+			_haul_hint.text = lab
+
+
+func _on_haul_hint_pressed() -> void:
+	GameState.note_player_input()
+	var c = GameState.player_creature
+	if c and is_instance_valid(c) and c.has_method("go_to_deposit_pad"):
+		c.go_to_deposit_pad()
+		GameState.show_toast("Heading to the Pyramid drop-off pad.")
 
 
 func _make_action_button(text: String) -> Button:
@@ -726,6 +808,10 @@ func consumes_pointer_at(screen_pos: Vector2) -> bool:
 		if btn and btn.visible and btn.get_global_rect().has_point(screen_pos):
 			return true
 	if _pyramid_hud and _pyramid_hud.has_method("consumes_pointer_at") and _pyramid_hud.consumes_pointer_at(screen_pos):
+		return true
+	if _haul_hint and _haul_hint.visible and _haul_hint.get_global_rect().has_point(screen_pos):
+		return true
+	if _deposit_banner and _deposit_banner.visible and _deposit_banner.get_global_rect().has_point(screen_pos):
 		return true
 	if _respawn_panel and _respawn_panel.visible and _respawn_panel.get_global_rect().has_point(screen_pos):
 		return true

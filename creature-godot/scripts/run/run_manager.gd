@@ -35,6 +35,14 @@ var _last_blastoff_at := ""
 var _seen_stunts: Dictionary = {}
 var _local_overdrive_end_msec := 0
 var _ingesting := false
+var local_mode := false
+var _local_notice_shown := false
+
+
+func _ready() -> void:
+	# Be playable on frame one (offline / before the first poll). A successful
+	# pyramid_runs fetch replaces this with the shared row.
+	_begin_local_mode(false)
 
 
 func is_available() -> bool:
@@ -116,6 +124,7 @@ func my_upgrade_rank(kind: String, player: Node = null) -> int:
 func apply_server_row(row: Dictionary) -> void:
 	if row.is_empty():
 		return
+	local_mode = false
 	var prev_stage := stage
 	var prev_charge := charge
 	var prev_status := status
@@ -167,8 +176,9 @@ func apply_server_row(row: Dictionary) -> void:
 
 
 func mark_unavailable() -> void:
-	available = false
 	probed = true
+	# Keep the loop playable in the editor / before the SQL migration is applied.
+	_begin_local_mode()
 
 
 func request_deposit(amount: int, _consumed_ids: Array = []) -> Dictionary:
@@ -176,6 +186,8 @@ func request_deposit(amount: int, _consumed_ids: Array = []) -> Dictionary:
 		return {"ok": false, "reason": "unavailable"}
 	if amount <= 0:
 		return {"ok": false, "reason": "empty"}
+	if local_mode:
+		return _apply_local_charge(amount, "deposit", _actor_name(), "")
 	return await _rpc_charge(amount, "deposit", _actor_name(), "")
 
 
@@ -185,6 +197,8 @@ func request_stunt(key: String) -> Dictionary:
 	if key in stunts_done:
 		return {"ok": true, "already_done": true, "applied": 0}
 	var bonus := RunDefs.stunt_bonus(key)
+	if local_mode:
+		return _apply_local_charge(bonus, "stunt", _actor_name(), key)
 	return await _rpc_charge(bonus, "stunt", _actor_name(), key)
 
 
@@ -357,6 +371,67 @@ func blastoff_summary() -> Dictionary:
 	}
 
 
+func _begin_local_mode(announce: bool = true) -> void:
+	if local_mode:
+		if announce and not _local_notice_shown:
+			_local_notice_shown = true
+			GameState.show_toast("Beacon is running locally until the shared table is online.")
+		return
+	local_mode = true
+	available = true
+	charge = 0
+	stage = 1
+	status = "active"
+	run_number = 1
+	smoker_tier = 1
+	stunts_done = []
+	stunts_by = {}
+	player_upgrades = {}
+	deposit_total = 0
+	deposit_by_player = {}
+	death_by_player = {}
+	if announce and not _local_notice_shown:
+		_local_notice_shown = true
+		GameState.show_toast("Beacon is running locally until the shared table is online.")
+	run_updated.emit({})
+
+
+func _apply_local_charge(amount: int, source: String, actor_name: String, stunt_key: String) -> Dictionary:
+	if is_blastoff() and source != "reset":
+		return {"ok": false, "reason": "blastoff"}
+	var applied := amount
+	if source == "deposit" and is_overdrive_active():
+		applied = amount * RunDefs.OVERDRIVE_DEPOSIT_MULT
+	var prev_charge := charge
+	var prev_stage := stage
+	charge = mini(RunDefs.CHARGE_CAP, charge + maxi(0, applied))
+	stage = RunDefs.stage_for_charge(charge)
+	if source == "deposit" and not actor_name.is_empty():
+		deposit_total += applied
+		deposit_by_player[actor_name] = int(deposit_by_player.get(actor_name, 0)) + applied
+	if not stunt_key.is_empty() and stunt_key not in stunts_done:
+		stunts_done.append(stunt_key)
+		if not actor_name.is_empty():
+			stunts_by[stunt_key] = actor_name
+	var blastoff := false
+	if charge >= RunDefs.CHARGE_CAP and status == "active":
+		status = "blastoff"
+		blastoff_at = Time.get_datetime_string_from_system(true)
+		blastoff = true
+		blastoff_started.emit(last_row)
+	if charge != prev_charge:
+		charge_changed.emit(charge, prev_charge)
+	if stage != prev_stage and stage > prev_stage:
+		GameState.show_toast("Stage %d — %s" % [stage, RunDefs.stage_name(stage)])
+		stage_changed.emit(stage, prev_stage)
+	run_updated.emit(last_row)
+	return {"ok": true, "applied": applied, "charge": charge, "stage": stage, "status": status, "blastoff": blastoff, "already_done": false}
+
+
+func is_local_mode() -> bool:
+	return local_mode
+
+
 func _ingest(row: Dictionary) -> void:
 	last_row = row.duplicate(true)
 	charge = int(row.get("charge", 0))
@@ -459,6 +534,9 @@ func _crate_spawn_unix(obj: Node) -> int:
 
 
 func _cargo_drop_tile() -> Vector2:
+	var preferred := Vector2(MemphisLayout.FEDEX_DROP_PAD)
+	if not GameState.blocked_tiles.has(MemphisLayout.FEDEX_DROP_PAD) 			and not MemphisLayout.is_road(MemphisLayout.FEDEX_DROP_PAD):
+		return preferred
 	var hub := Vector2(MemphisLayout.FEDEX_HUB)
 	var candidates: Array[Vector2] = []
 	var r := int(RunDefs.CARGO_SPAWN_RADIUS)

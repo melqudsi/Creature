@@ -166,8 +166,8 @@ func _build_ground() -> void:
 	ground.mesh = plane
 	ground.position = Vector3(MemphisLayout.RIVER_W + land_w * 0.5, 0, map_h * 0.5)
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.36, 0.54, 0.32)
-	mat.roughness = 0.95
+	mat.albedo_color = Color(0.30, 0.48, 0.28)
+	mat.roughness = 0.92
 	ground.material_override = mat
 
 	var body := StaticBody3D.new()
@@ -541,7 +541,10 @@ func _build_buildings() -> void:
 		_spawn_world_object("tower", Vector3(wp.x, 0, wp.z), _buildings_root)
 	var pyr := GameConfig.tile_to_world(Vector2(MemphisLayout.PYRAMID_TILE))
 	_pyramid_obj = _spawn_world_object("pyramid", Vector3(pyr.x, 0, pyr.z), _buildings_root)
-	_add_glow_pad(MemphisLayout.PYRAMID_TILE, Color(0.85, 0.7, 0.2, 0.35), _buildings_root, 2.4)
+	var pad := Node3D.new()
+	pad.name = "DepositPad"
+	pad.set_script(load("res://scripts/world/deposit_pad.gd"))
+	add_child(pad)
 
 # ---------------------------------------------------------------------------
 # Landmarks (Slice 6): U of M, Shelby Farms, the Zoo, Airport + FedEx, Krogers,
@@ -592,7 +595,7 @@ func _build_landmarks() -> void:
 	_spawn_world_object("terminal", Vector3(term_wp.x, 0, term_wp.z), _buildings_root)
 	var fedex_wp := GameConfig.tile_to_world(Vector2(MemphisLayout.FEDEX_HUB))
 	_spawn_world_object("fedex", Vector3(fedex_wp.x, 0, fedex_wp.z), _buildings_root)
-	_add_glow_pad(MemphisLayout.FEDEX_HUB, Color(0.45, 0.2, 0.7, 0.35), root, 1.8)
+	_add_labeled_glow_pad(MemphisLayout.FEDEX_DROP_PAD, Color(0.55, 0.3, 0.85, 0.7), root, 1.15, "CARGO DROP")
 	# Runway centerline dashes.
 	for i in 6:
 		var dash := MeshInstance3D.new()
@@ -882,20 +885,38 @@ func _object_cfg(key: String) -> Dictionary:
 			return {"kind": "prop", "form_key": "", "visual": "trash", "radius": 0.4, "display_name": "Trash Pile"}
 
 func _add_glow_pad(tile: Vector2i, color: Color, parent: Node3D, radius: float = 1.6) -> void:
+	_add_labeled_glow_pad(tile, color, parent, radius, "")
+
+
+func _add_labeled_glow_pad(tile: Vector2i, color: Color, parent: Node3D, radius: float, caption: String) -> void:
 	var mi := MeshInstance3D.new()
 	var mesh := CylinderMesh.new()
 	mesh.top_radius = radius
 	mesh.bottom_radius = radius
-	mesh.height = 0.04
+	mesh.height = 0.05
 	mi.mesh = mesh
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.albedo_color = color
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.emission_enabled = true
+	mat.emission = Color(color.r, color.g, color.b)
+	mat.emission_energy_multiplier = 1.3
 	mi.material_override = mat
 	var wp := GameConfig.tile_to_world(Vector2(tile))
-	mi.position = Vector3(wp.x, 0.06, wp.z)
+	mi.position = Vector3(wp.x, 0.04, wp.z)
 	parent.add_child(mi)
+	if caption.is_empty():
+		return
+	var lab := Label3D.new()
+	lab.text = caption
+	lab.font_size = 36
+	lab.modulate = Color(0.9, 0.8, 1.0)
+	lab.outline_size = 6
+	lab.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	lab.no_depth_test = true
+	lab.position = Vector3(wp.x, 1.15, wp.z)
+	parent.add_child(lab)
 
 
 func _spawn_world_object(key: String, world_pos: Vector3, parent: Node3D) -> WorldObject:

@@ -24,6 +24,8 @@ signal death_zoom_requested(world_pos: Vector3)
 ## An abduction is playing nearby: the camera should pull back so the sky beam
 ## and ship (which sit far above the normal close-zoom frame) are visible.
 signal abduction_zoom_requested(duration_sec: float)
+## Loot was deposited at the Pyramid: play the pad burst + floating "+X CHARGE!".
+signal deposit_burst_requested(world_pos: Vector3, amount: int)
 
 ## Slice 7: the dead player owns a safe house, so the HUD should show (true) or
 ## hide (false) the "Safe House / The Dump" respawn choice buttons.

@@ -25,9 +25,27 @@ func _ready() -> void:
 		_bar.max_value = RunDefs.CHARGE_CAP
 		_bar.show_percentage = false
 		_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var fill := StyleBoxFlat.new()
+		fill.bg_color = Color(0.95, 0.72, 0.18, 0.95)
+		fill.set_corner_radius_all(6)
+		_bar.add_theme_stylebox_override("fill", fill)
+		var bg := StyleBoxFlat.new()
+		bg.bg_color = Color(0.06, 0.08, 0.12, 0.82)
+		bg.set_corner_radius_all(6)
+		bg.set_border_width_all(1)
+		bg.border_color = Color(0.95, 0.82, 0.35, 0.7)
+		_bar.add_theme_stylebox_override("background", bg)
 	for n in [_label, _goal, _overdrive]:
 		if n:
 			n.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if _goal:
+		_goal.add_theme_color_override("font_color", Color(0.95, 0.9, 0.7))
+		_goal.add_theme_color_override("font_outline_color", Color(0.05, 0.05, 0.08, 0.9))
+		_goal.add_theme_constant_override("outline_size", 6)
+	if _label:
+		_label.add_theme_color_override("font_color", Color(1, 1, 1))
+		_label.add_theme_color_override("font_outline_color", Color(0.05, 0.05, 0.08, 0.9))
+		_label.add_theme_constant_override("outline_size", 4)
 	RunManager.run_updated.connect(_on_run_updated)
 	RunManager.blastoff_started.connect(_on_blastoff)
 	RunManager.run_reset.connect(_on_run_reset)
@@ -76,7 +94,8 @@ func _refresh() -> void:
 		var stage_txt := "Stage %d — %s" % [RunManager.stage, RunDefs.stage_name(RunManager.stage)]
 		if RunManager.is_blastoff():
 			stage_txt = "Blastoff"
-		_label.text = "Beacon Charge  %d / %d    %s" % [RunManager.charge, RunDefs.CHARGE_CAP, stage_txt]
+		var suffix := "  (local)" if RunManager.local_mode else ""
+		_label.text = "Beacon Charge  %d / %d    %s%s" % [RunManager.charge, RunDefs.CHARGE_CAP, stage_txt, suffix]
 	if _goal:
 		var next := RunDefs.next_threshold(RunManager.charge)
 		if RunManager.is_blastoff():

@@ -376,17 +376,39 @@ static func _build_tower() -> Node3D:
 ## Wide squat base — the real landmark reads as massive, not needle-tall.
 static func _build_pyramid() -> Node3D:
 	var root := Node3D.new()
+	# Dark stainless body with a glass-like sheen.
+	var steel := _mat(Color(0.42, 0.48, 0.55), 0.18, 0.85)
+	steel.emission_enabled = true
+	steel.emission = Color(0.12, 0.18, 0.22)
+	steel.emission_energy_multiplier = 0.25
 	var pyr := CylinderMesh.new()
-	pyr.top_radius = 0.0
+	pyr.top_radius = 0.02
 	pyr.bottom_radius = 2.85
-	pyr.height = 2.35
+	pyr.height = 2.45
 	pyr.radial_segments = 4
-	var node := _mesh_node(pyr, _mat(Color(0.75, 0.78, 0.82), 0.25, 0.75), Vector3(0, 1.18, 0))
+	var node := _mesh_node(pyr, steel, Vector3(0, 1.24, 0))
 	node.rotation.y = PI * 0.25
 	root.add_child(node)
+	# Gold capstone so the landmark reads clearly against the sky.
+	var cap := CylinderMesh.new()
+	cap.top_radius = 0.0
+	cap.bottom_radius = 0.28
+	cap.height = 0.38
+	cap.radial_segments = 4
+	var gold := _mat(Color(0.95, 0.78, 0.28), 0.22, 0.7)
+	gold.emission_enabled = true
+	gold.emission = Color(1.0, 0.82, 0.3)
+	gold.emission_energy_multiplier = 1.1
+	var cap_n := _mesh_node(cap, gold, Vector3(0, 2.55, 0))
+	cap_n.rotation.y = PI * 0.25
+	root.add_child(cap_n)
 	var base := BoxMesh.new()
-	base.size = Vector3(5.6, 0.18, 5.6)
-	root.add_child(_mesh_node(base, _mat(Color(0.4, 0.42, 0.45), 0.8), Vector3(0, 0.09, 0)))
+	base.size = Vector3(5.6, 0.16, 5.6)
+	root.add_child(_mesh_node(base, _mat(Color(0.22, 0.24, 0.28), 0.55, 0.35), Vector3(0, 0.08, 0)))
+	# Gold trim around the plinth.
+	var trim := BoxMesh.new()
+	trim.size = Vector3(5.7, 0.05, 5.7)
+	root.add_child(_mesh_node(trim, gold, Vector3(0, 0.17, 0)))
 	return root
 
 ## Big-box store/warehouse (Kroger, FedEx hub, airport terminal): wide flat

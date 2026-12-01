@@ -789,6 +789,7 @@ func _update_player_interactions(delta: float) -> void:
 	_resolve_contacts()
 	_update_smoker_economy(delta)
 	_update_big_house_deposit(delta)
+	_update_auto_deposit()
 
 func _scan_shapeshift_target() -> void:
 	_nearby_object = null
@@ -2503,6 +2504,41 @@ func pop_if_form_locked() -> void:
 	GameState.show_toast("New run — you're an alien again.")
 
 
+var _auto_deposit_armed := true
+var _deposit_busy := false
+
+
+func _update_auto_deposit() -> void:
+	if _deposit_busy or not can_deposit_now():
+		if not can_deposit_now():
+			_auto_deposit_armed = true
+		return
+	# Auto-deposit once when you actually step onto the glowing pad.
+	if not _standing_on_deposit_pad():
+		return
+	if not _auto_deposit_armed:
+		return
+	_auto_deposit_armed = false
+	deposit_carried()
+
+
+func _standing_on_deposit_pad() -> bool:
+	return grid_pos.distance_to(Vector2(MemphisLayout.DEPOSIT_PAD_TILE)) <= 1.15
+
+
+func go_to_deposit_pad() -> void:
+	if not is_player or is_dead:
+		return
+	var tile := Vector2(MemphisLayout.DEPOSIT_PAD_TILE)
+	set_move_target(GameState.free_drop_tile(tile) if GameState.has_method("free_drop_tile") else tile)
+
+
+func pyramid_haul_tiles() -> int:
+	if _deposit_charge() <= 0:
+		return -1
+	return int(round(grid_pos.distance_to(Vector2(MemphisLayout.DEPOSIT_PAD_TILE))))
+
+
 func can_deposit_now() -> bool:
 	if not is_player or is_dead or is_spawning:
 		return false
@@ -2510,8 +2546,8 @@ func can_deposit_now() -> bool:
 		return false
 	if _deposit_charge() <= 0:
 		return false
-	var pyr := Vector2(MemphisLayout.PYRAMID_TILE)
-	return grid_pos.distance_to(pyr) <= RunDefs.DEPOSIT_REACH_TILES
+	var pad := Vector2(MemphisLayout.DEPOSIT_PAD_TILE)
+	return grid_pos.distance_to(pad) <= RunDefs.DEPOSIT_REACH_TILES
 
 
 func deposit_label() -> String:
@@ -2525,10 +2561,14 @@ func deposit_label() -> String:
 
 
 func deposit_carried() -> void:
+	if _deposit_busy:
+		return
 	if not can_deposit_now():
 		return
+	_deposit_busy = true
 	var amount := _deposit_charge()
 	if amount <= 0:
+		_deposit_busy = false
 		return
 	var snapshot: Array = []
 	var ids: Array = []
@@ -2551,6 +2591,9 @@ func deposit_carried() -> void:
 	if bool(res.get("ok", false)):
 		var applied := int(res.get("applied", amount))
 		GameState.show_toast("Deposited +%d Beacon Charge" % applied)
+		GameState.deposit_burst_requested.emit(position, applied)
+		_auto_deposit_armed = false
+		_deposit_busy = false
 		return
 	for item in snapshot:
 		var tile := GameState.free_drop_tile(grid_pos)
@@ -2566,6 +2609,7 @@ func deposit_carried() -> void:
 		if wm and is_instance_valid(wm) and wm.has_method("spawn_money_object"):
 			wm.spawn_money_object(type_key, GameConfig.tile_to_world(tile), creature_name, new_id)
 	GameState.show_toast("Deposit failed — loot dropped beside you.")
+	_deposit_busy = false
 
 
 func _deposit_charge() -> int:

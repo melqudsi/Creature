@@ -17,6 +17,7 @@ var _idle_sec := 0.0
 func _ready() -> void:
 	GameState.last_player_input_ms = Time.get_ticks_msec()
 	_resolve_scene_nodes()
+	_setup_environment()
 	await NetworkService.boot()
 	_resolve_scene_nodes()
 	if GameState.player_data.is_empty():
@@ -35,6 +36,44 @@ func _process(delta: float) -> void:
 	var since_ms := Time.get_ticks_msec() - GameState.last_player_input_ms
 	if since_ms < 2000:
 		_idle_sec = 0.0
+
+func _setup_environment() -> void:
+	var world_env := get_node_or_null("WorldEnvironment") as WorldEnvironment
+	if world_env == null:
+		world_env = WorldEnvironment.new()
+		world_env.name = "WorldEnvironment"
+		add_child(world_env)
+	var env := Environment.new()
+	env.background_mode = Environment.BG_SKY
+	var sky := Sky.new()
+	var sky_mat := ProceduralSkyMaterial.new()
+	sky_mat.sky_top_color = Color(0.22, 0.42, 0.72)
+	sky_mat.sky_horizon_color = Color(0.78, 0.84, 0.90)
+	sky_mat.ground_horizon_color = Color(0.62, 0.66, 0.62)
+	sky_mat.ground_bottom_color = Color(0.18, 0.20, 0.16)
+	sky_mat.sun_angle_max = 22.0
+	sky_mat.sun_curve = 0.08
+	sky.sky_material = sky_mat
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_energy = 0.62
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_exposure = 1.08
+	env.glow_enabled = true
+	env.glow_intensity = 0.35
+	env.glow_bloom = 0.08
+	env.fog_enabled = true
+	env.fog_light_color = Color(0.72, 0.80, 0.88)
+	env.fog_density = 0.0018
+	env.fog_aerial_perspective = 0.4
+	world_env.environment = env
+	var sun := get_node_or_null("DirectionalLight3D") as DirectionalLight3D
+	if sun:
+		sun.light_color = Color(1.0, 0.95, 0.88)
+		sun.light_energy = 1.45
+		sun.shadow_enabled = true
+		sun.directional_shadow_max_distance = 80.0
+
 
 func _resolve_scene_nodes() -> void:
 	# Resolve relative to this Main node (the script owner). get_tree().current_scene

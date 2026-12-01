@@ -5,6 +5,9 @@ extends RefCounted
 
 const CHARGE_CAP := 1000
 const DEPOSIT_REACH_TILES := 2.5
+## Walkable plaza tile just south of the Pyramid (outside the 3x3 collider
+## and past the 5.6-wide visual base). Distance checks use this tile, not
+## PYRAMID_TILE, so the player can stand on a clear pad.
 const ATM_RESEED_DELAY_SEC := 240.0
 
 const CHARGE_STACK := 1
@@ -84,6 +87,10 @@ const UPGRADE_VAULT := [
 ]
 const DEFAULT_VAULT_SLOTS := 4
 const MAX_VAULT_SLOTS := 6
+
+
+static func deposit_pad_tile() -> Vector2i:
+	return MemphisLayout.DEPOSIT_PAD_TILE
 
 
 static func stage_for_charge(charge: int) -> int:

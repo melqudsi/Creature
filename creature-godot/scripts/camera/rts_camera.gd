@@ -62,6 +62,10 @@ func _on_abduction_zoom(duration_sec: float) -> void:
 	tw.tween_property(self, "_desired_distance", prev, 1.0) \
 		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 
+func set_zoom_distance(distance: float) -> void:
+	_desired_distance = clampf(distance, zoom_min, zoom_max)
+
+
 func bind_world_map(world_map: Node) -> void:
 	_world_map = world_map
 

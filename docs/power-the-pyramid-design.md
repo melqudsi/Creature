@@ -181,6 +181,8 @@ If a stunt RPC would push the meter over 1000, charge is clamped to 1000 and Bla
 
 **Deposit:** when the local player is within **2.5 tiles** of `PYRAMID_TILE (27, 24)`, is not dead, and is carrying at least one `money_stack` / `money_bag` / `vault` / `cargo_crate`, the HUD shows **Deposit**. On press, carried depositable items are consumed (same tombstone + delete / update path as spending vaults on a Big House), then one RPC is sent with the summed charge and `p_source = 'deposit'`. If the RPC fails, the client restores the items (re-seed the same types at the player’s tile via `free_drop_tile`) and toasts `Deposit failed — loot dropped beside you.`
 
+**As built (playability):** the walkable drop-off is `DEPOSIT_PAD_TILE (27, 27)` — three tiles south of the Pyramid center, outside the 3×3 collider and the 5.6-wide visual base — because a pad on `PYRAMID_TILE` itself sat under the mesh and the closest walkable tiles were visually "inside" the building. Reach is measured to the pad (still 2.5 tiles). Stepping onto the pad auto-deposits; a gold banner remains as a manual control; a haul-to-Pyramid distance button appears while carrying loot. If `pyramid_runs` is not deployed, RunManager keeps a local (solo) meter so deposits are never silently disabled. FedEx crates prefer `FEDEX_DROP_PAD (71, 84)`, just east of the hub footprint.
+
 **Overdrive** (Stage 5, form `pyramid` only): a second special, label **Overdrive**, 20s duration, 90s cooldown (independent of the existing 45s abduction cooldown). While Overdrive is active for anyone in the lobby (`overdrive_until` timestamptz on the run row):
 
 - Deposits from every player are worth **2×** (computed on the server inside the RPC).
@@ -192,7 +194,7 @@ Activating Overdrive is itself an RPC (`add_pyramid_charge` with `p_amount = 0`,
 
 New file (implementation pass, not this commit): `supabase/migration-pyramid-runs.sql`. Follow the voice of `migration-announcements.sql`: purpose comment, graceful-degradation contract, `create table if not exists`, enable RLS, `*_temp_*` policy names, prototype-temporary write policies.
 
-The Godot client **probes** for `public.pyramid_runs` on first poll the same way it probes `world_objects` and `announcements`. If the table or RPCs are missing, it logs one notice and hides the Pyramid HUD / Deposit / run upgrades. The rest of the game keeps working.
+The Godot client **probes** for `public.pyramid_runs` on first poll the same way it probes `world_objects` and `announcements`. If the table or RPCs are missing, it logs one notice and falls back to a local charge meter (HUD and deposits still work for the solo session) until the SQL is applied. The rest of the game keeps working either way.
 
 ### Table `public.pyramid_runs`
 
