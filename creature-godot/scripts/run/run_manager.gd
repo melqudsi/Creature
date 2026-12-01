@@ -162,12 +162,14 @@ func apply_server_row(row: Dictionary) -> void:
 		var toast := RunDefs.stunt_toast(k, actor)
 		if not toast.is_empty():
 			GameState.show_toast(toast)
+			GameSfx.play("stunt")
 		stunt_landed.emit(k, actor, bonus)
 	if had_row and charge != prev_charge:
 		charge_changed.emit(charge, prev_charge)
 	if had_row and stage != prev_stage:
 		if stage > prev_stage:
-			GameState.show_toast("Stage %d — %s" % [stage, RunDefs.stage_name(stage)])
+			GameState.show_toast(MemphisLines.stage_up(stage))
+			GameSfx.play("stageup")
 		stage_changed.emit(stage, prev_stage)
 	if status == "blastoff" and blastoff_at != _last_blastoff_at:
 		_last_blastoff_at = blastoff_at
@@ -343,6 +345,8 @@ func current_objective_text(player: Node = null) -> String:
 		if near_pad or (c and c.has_method("can_deposit_now") and c.can_deposit_now()):
 			return "Step onto the glowing pad to deposit  +%d charge" % (carrying * deposit_multiplier())
 		if tiles >= 0:
+			if stage < 3:
+				return "Follow the arrow to the Pyramid  ·  %d tiles" % tiles
 			return "Haul your cash to the Pyramid  ·  %d tiles" % tiles
 		return "Haul your cash to the Pyramid drop-off pad"
 	match stage:
@@ -351,7 +355,7 @@ func current_objective_text(player: Node = null) -> String:
 		2:
 			return "Park a smoker by houses to cook BBQ, or smash an ATM"
 		3:
-			return "Haul FedEx cargo crates from the airport  (+5 each)"
+			return "Haul FedEx cargo crates from the airport  (+5 each). Autopilot unlocked!"
 		4:
 			return "Take the city — buses, Big Houses, and bigger hauls"
 		_:
@@ -458,7 +462,8 @@ func _apply_local_charge(amount: int, source: String, actor_name: String, stunt_
 	if charge != prev_charge:
 		charge_changed.emit(charge, prev_charge)
 	if stage != prev_stage and stage > prev_stage:
-		GameState.show_toast("Stage %d — %s" % [stage, RunDefs.stage_name(stage)])
+		GameState.show_toast(MemphisLines.stage_up(stage))
+		GameSfx.play("stageup")
 		stage_changed.emit(stage, prev_stage)
 	run_updated.emit(last_row)
 	return {"ok": true, "applied": applied, "charge": charge, "stage": stage, "status": status, "blastoff": blastoff, "already_done": false}

@@ -46,6 +46,10 @@ var _tree_homes_done: Dictionary = {} # row id -> true
 var _pyramid_obj: WorldObject = null
 var _abductions_seen: Dictionary = {}
 var _live_abduction_fx: Array[Node3D] = []
+var _dump_cash_next_ok_msec := 0
+const DUMP_CASH_RADIUS_TILES := 12.0
+const DUMP_CASH_MIN := 2
+const DUMP_CASH_COOLDOWN_MSEC := 35000
 ## Explosion sync rows already played (transient world_objects type "explosion").
 var _explosions_seen: Dictionary = {}
 ## Chain-reaction guard for the current blast wave (object/creature keys).
@@ -792,19 +796,7 @@ func _build_zoo_entrance(parent: Node3D) -> void:
 		lc.position = Vector3(gate.x + side * 1.05, PYLON_H + CAP_H * 0.42, pz)
 		lc.rotation.x = -PYLON_SLANT
 		parent.add_child(lc)
-	# Sign centered on the horizontal entrance beam above the opening.
-	var sign := Label3D.new()
-	sign.text = "MEMPHIS ZOO"
-	sign.font_size = 48
-	sign.pixel_size = 0.007
-	sign.modulate = Color(1.0, 0.82, 0.18)
-	sign.outline_size = 12
-	sign.outline_modulate = Color(0.08, 0.18, 0.32, 1)
-	sign.rotation_degrees = Vector3(0, 0, 0)
-	# Vertically center on the front beam face and keep slightly proud of it.
-	sign.position = Vector3(gate.x, PYLON_H + 0.05, pz + 0.28)
-	parent.add_child(sign)
-	# Painted lintel band so the entrance reads as a colorful arch from afar.
+	# Painted lintel band on the arch beam (the sign sits ABOVE this, unobstructed).
 	var paint := MeshInstance3D.new()
 	var pm := BoxMesh.new()
 	pm.size = Vector3(2.12, 0.12, 0.08)
@@ -817,6 +809,20 @@ func _build_zoo_entrance(parent: Node3D) -> void:
 	paint.material_override = pmat
 	paint.position = Vector3(gate.x, PYLON_H + 0.22, pz + 0.22)
 	parent.add_child(paint)
+	# Billboarded gold sign floating clearly ABOVE the arch (no backing plate —
+	# a world-aligned plate was covering "IS" from the gameplay camera).
+	# Heavy dark outline gives contrast against sky, pylons, and Midtown clutter.
+	var sign := Label3D.new()
+	sign.text = "MEMPHIS ZOO"
+	sign.font_size = 88
+	sign.pixel_size = 0.008
+	sign.modulate = Color(1.0, 0.9, 0.18)
+	sign.outline_size = 28
+	sign.outline_modulate = Color(0.02, 0.03, 0.06, 1)
+	sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	sign.no_depth_test = true
+	sign.position = Vector3(gate.x, PYLON_H + CAP_H + 0.58, pz + 0.35)
+	parent.add_child(sign)
 
 func _add_landmark_label(text: String, tile: Vector2, parent: Node3D) -> void:
 	var lbl := Label3D.new()
@@ -864,11 +870,8 @@ func _build_landfill() -> void:
 	for tile in GameConfig.trash_pile_tiles():
 		var wp := GameConfig.tile_to_world(tile)
 		_spawn_world_object("trash", Vector3(wp.x, 0, wp.z), _objects_root)
-	# Guaranteed starter cash in the yard so a brand-new player can immediately
-	# see something to grab (regional money top-up is delayed and city-wide).
-	for tile in [Vector2(22, 99), Vector2(24, 100), Vector2(21, 102)]:
-		var wp := GameConfig.tile_to_world(tile)
-		_spawn_world_object("money_stack", Vector3(wp.x, 0, wp.z), _objects_root)
+	# Starter cash is seeded on player spawn/respawn via ensure_dump_starter_cash()
+	# (synced, capped, and cooldown-gated so it can't be farmed).
 
 func _build_dump_gate_and_scrap(rect: Rect2i) -> void:
 	# Decorative gate + scrap only (not pickupable world objects).
@@ -925,6 +928,92 @@ func _build_dump_gate_and_scrap(rect: Rect2i) -> void:
 		pile.position = Vector3(tx, 0.12, tz)
 		pile.rotation.y = rng.randf() * TAU
 		add_child(pile)
+
+
+## If The Dump yard is short on idle cash when a player (re)spawns, seed up to
+## two fresh stacks in the yard. Cooldown + world cap keep this from being a farm.
+func ensure_dump_starter_cash() -> void:
+	var now := Time.get_ticks_msec()
+	if now < _dump_cash_next_ok_msec:
+		return
+	var center := GameConfig.LANDFILL_CENTER
+	var nearby := 0
+	var world_stacks := 0
+	for obj in GameState.world_objects:
+		if not is_instance_valid(obj) or obj.consumed:
+			continue
+		if str(obj.type_key) != "money_stack":
+			continue
+		world_stacks += 1
+		if not obj.has_method("is_idle_on_ground") or not obj.is_idle_on_ground():
+			continue
+		var tile := Vector2(GameConfig.world_to_tile(obj.position))
+		if tile.distance_to(center) <= DUMP_CASH_RADIUS_TILES:
+			nearby += 1
+	if nearby >= DUMP_CASH_MIN:
+		return
+	# Always reserve DUMP_CASH_MIN stacks in the yard, even if the city-wide
+	# cap is already full — a new player must never spawn into an empty Dump.
+	var spots: Array[Vector2] = [Vector2(22, 99), Vector2(24, 100), Vector2(21, 102), Vector2(25, 101), Vector2(22, 102)]
+	var need := DUMP_CASH_MIN - nearby
+	var spawned_objs: Array[WorldObject] = []
+	var spawned_tiles: Array[Vector2] = []
+	for tile in spots:
+		if need <= 0:
+			break
+		if _dump_tile_has_stack(tile):
+			continue
+		var obj := spawn_money_object("money_stack", GameConfig.tile_to_world(tile), "", "")
+		if obj == null:
+			continue
+		spawned_objs.append(obj)
+		spawned_tiles.append(tile)
+		need -= 1
+		world_stacks += 1
+	if spawned_objs.is_empty():
+		return
+	if NetworkService.is_online():
+		for i in spawned_objs.size():
+			var obj := spawned_objs[i]
+			var tile := spawned_tiles[i]
+			var created: Dictionary = await NetworkService.create_world_object({
+				"type": "money_stack", "x": tile.x, "y": tile.y, "state": "idle"})
+			var new_id := str(created.get("id", ""))
+			if not new_id.is_empty() and is_instance_valid(obj):
+				obj.object_id = new_id
+				_shared_objects[new_id] = obj
+				# Hold authority so a poll in flight doesn't treat the new row as
+				# missing and delete the just-seeded stack.
+				note_local_authority(new_id, 8.0)
+	# Only start the anti-farm cooldown once the yard actually has cash.
+	# If a race ate the stacks, the next spawn/respawn can try again.
+	var now_nearby := 0
+	for obj2 in GameState.world_objects:
+		if not is_instance_valid(obj2) or obj2.consumed:
+			continue
+		if str(obj2.type_key) != "money_stack":
+			continue
+		if obj2.has_method("is_idle_on_ground") and not obj2.is_idle_on_ground():
+			continue
+		var t2 := Vector2(GameConfig.world_to_tile(obj2.position))
+		if t2.distance_to(center) <= DUMP_CASH_RADIUS_TILES:
+			now_nearby += 1
+	if now_nearby >= DUMP_CASH_MIN:
+		_dump_cash_next_ok_msec = Time.get_ticks_msec() + DUMP_CASH_COOLDOWN_MSEC
+
+
+func _dump_tile_has_stack(tile: Vector2) -> bool:
+	for obj in GameState.world_objects:
+		if not is_instance_valid(obj) or obj.consumed:
+			continue
+		if str(obj.type_key) != "money_stack":
+			continue
+		if not obj.has_method("is_idle_on_ground") or not obj.is_idle_on_ground():
+			continue
+		var ot := Vector2(GameConfig.world_to_tile(obj.position))
+		if ot.distance_to(tile) < 0.6:
+			return true
+	return false
 
 
 ## Per-object configuration. `kind` drives the kill matrix; `form_key` (when set)
@@ -1821,6 +1910,7 @@ func spawn_explosion(world_pos: Vector3, radius: float, from_sync: bool = false)
 	if _explosion_chain_count > EXPLOSION_CHAIN_MAX:
 		_explosion_chain_depth -= 1
 		return
+	GameSfx.play("explosion")
 	_play_explosion_fx(world_pos, radius)
 	_apply_explosion_hits(world_pos, radius)
 	_scatter_money(world_pos, maxf(radius * 1.6, 3.0))
@@ -2030,7 +2120,8 @@ func try_strike_atm(center: Vector2, radius: float) -> bool:
 
 func _burst_atm(obj: WorldObject) -> void:
 	var tile := Vector2(GameConfig.world_to_tile(obj.position))
-	GameState.show_toast("The ATM burst open!")
+	GameState.show_toast(MemphisLines.atm_burst())
+	GameSfx.play("atm")
 	spawn_money_combine_fx(obj.position)
 	reseed_destroyed_prop(obj)
 	for i in ATM_BURST_BAGS:
@@ -2115,7 +2206,7 @@ func _demote_money(obj: WorldObject, origin: Vector2) -> void:
 	var away := (Vector2(obj.position.x, obj.position.z) - origin).normalized()
 	if away.length_squared() < 0.01:
 		away = Vector2.RIGHT.rotated(randf() * TAU)
-	GameState.show_toast("The blast broke a %s apart!" % FormDefs.tier_display(obj.tier))
+	GameState.show_toast(MemphisLines.blast_broke(FormDefs.tier_display(obj.tier)))
 	# Remove the source (tombstoned so a stale poll can't resurrect it).
 	obj.consume()
 	if not obj.object_id.is_empty():

@@ -14,6 +14,9 @@ Godot **4.7+**, Forward+. Main scene `scenes/main.tscn`. Use `class_name` + type
 | `scripts/autoload/network_service.gd` | Supabase auth/REST, polling (including `pyramid_runs`), seeds/top-ups/reset, announcements, `CreatureNet` web bridge |
 | `scripts/run/run_defs.gd` | `RunDefs`: Power the Pyramid constants, charge/stage/stunt/upgrade tables |
 | `scripts/run/run_manager.gd` | Autoload `RunManager`: run snapshot, RPCs, crate spawn, form-unlock / Overdrive helpers; local-mode fallback if `pyramid_runs` is missing. `apply_server_row` treats a new `run_number` or a `blastoff`→`active` status change as a new run (emits `run_reset`). `current_objective_text()` drives the HUD hint. |
+| `scripts/run/memphis_lines.gd` | Randomized GTA-style Memphis toast / kill-feed / stunt / stage-up copy (`class_name MemphisLines`) |
+| `scripts/autoload/game_sfx.gd` | Autoload `GameSfx`: procedural 16-bit PCM SFX (spawn, pickup, shapeshift, death, explosion, ATM, stage-up, error, deposit) plus a menu mute toggle |
+
 | `scripts/ui/pyramid_hud.gd` (+ `scenes/ui/pyramid_hud.tscn`) | Beacon Charge bar (centered under the top ? help button, y≈80), dynamic objective via `current_objective_text()`, Overdrive indicator, Blastoff recap + Start New Run (`run_reset` hides the recap and refreshes Stage 1) |
 | `scripts/world/deposit_pad.gd` | Walkable gold/cyan drop-off pad at `DEPOSIT_PAD_TILE` (27, 27), floating label always set to `"DEPOSIT CASH"` unless `is_blastoff()` (`"BLASTOFF"`), charge-scaled Pyramid beacon beam, deposit burst FX; listens to `run_reset` so a new run never leaves a leftover Blastoff label |
 | `scripts/forms/form_defs.gd` | `FormDefs`: per-form speed/radius/kind/visual, carry rules, kill matrix, death lines |
@@ -25,7 +28,7 @@ Godot **4.7+**, Forward+. Main scene `scenes/main.tscn`. Use `class_name` + type
 | `scripts/world/grid_nav.gd` | A* pathfinding (8-dir, LOS simplification) around `GameState.blocked_tiles` (a Dictionary — perf) |
 | `scripts/world/npc_traffic.gd` / `npc_humans.gd` / `zoo_animals.gd` | Client-local NPCs (traffic / pedestrians / zoo) |
 | `scripts/camera/rts_camera.gd` | Tap-to-move, pinch/wheel zoom, follow, death/abduction zoom |
-| `scripts/ui/sc2_hud.gd` (+ `scenes/ui/sc2_hud.tscn`) | HUD buttons, menu dropdown, announcement popup, admin panel, respawn choice, toasts |
+| `scripts/ui/sc2_hud.gd` (+ `scenes/ui/sc2_hud.tscn`) | HUD buttons, menu dropdown (incl. SFX mute), announcement popup, admin panel, respawn choice, toasts, proximity hints, Stage 3+ Pyramid Autopilot, viewport-edge Pyramid arrow when carrying loot |
 | `scripts/ui/creature_create.gd` / `pattern_pad.gd` | Onboarding (login/register/continue) + 3×3 pattern lock |
 | `scripts/debug/pain_test.gd` | Mobile stress-test spawner |
 | `web/custom_shell.html` | PWA shell, splash/loading UI, dev mode, `CreatureNet` fetch/localStorage bridge |

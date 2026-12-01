@@ -283,37 +283,12 @@ func _on_deposit_burst(world_pos: Vector3, amount: int) -> void:
 	var tw := fx.create_tween()
 	tw.tween_property(pop, "position:y", 3.2, 0.9).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tw.parallel().tween_property(pop, "modulate:a", 0.0, 0.9)
-	_play_chime()
+	GameSfx.play("deposit")
 	tw.tween_callback(fx.queue_free)
 
 
 func _play_chime() -> void:
-	var player := AudioStreamPlayer.new()
-	player.volume_db = -4.0
-	add_child(player)
-	var wav := AudioStreamWAV.new()
-	wav.format = AudioStreamWAV.FORMAT_16_BITS
-	wav.mix_rate = 22050
-	wav.stereo = false
-	var data := PackedByteArray()
-	data.resize(22050 * 2) # ~0.5s mono 16-bit
-	var n := int(data.size() / 2)
-	for i in n:
-		var t := float(i) / 22050.0
-		var freq := 880.0 if t < 0.12 else 1320.0
-		var env := 1.0
-		if t < 0.02:
-			env = t / 0.02
-		elif t > 0.12 and t < 0.14:
-			env = (0.14 - t) / 0.02
-		elif t >= 0.14:
-			env = maxf(0.0, 1.0 - (t - 0.14) / 0.28)
-		var s := int(clampf(sin(t * TAU * freq) * env * 0.35, -1.0, 1.0) * 32767.0)
-		data.encode_s16(i * 2, s)
-	wav.data = data
-	player.stream = wav
-	player.finished.connect(player.queue_free)
-	player.play()
+	GameSfx.play("deposit")
 
 
 func _unshaded(color: Color) -> StandardMaterial3D:

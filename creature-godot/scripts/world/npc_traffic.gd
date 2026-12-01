@@ -352,7 +352,7 @@ func _check_kill(v: Dictionary, player: Creature) -> void:
 		return
 	# Driving over a player-pothole wrecks the VEHICLE, not the pothole.
 	if FormDefs.kind(player.form_key) == "pothole":
-		GameState.show_toast("A %s hit your pothole!" % vehicle_display(v))
+		GameState.show_toast(MemphisLines.pothole_hit(vehicle_display(v)))
 		RunManager.request_stunt("pothole_win")
 		_crash_vehicle(v, false)
 		return
@@ -365,7 +365,7 @@ func _check_kill(v: Dictionary, player: Creature) -> void:
 	# A player-driven TRUCK plows through NPC cars — only the bus beats it
 	# (and two trucks wreck each other, resolved below).
 	if FormDefs.kind(player.form_key) == "truck" and not v["is_bus"] and npc_type != "truck":
-		GameState.show_toast("Your truck wrecked a %s!" % vehicle_display(v))
+		GameState.show_toast(MemphisLines.truck_wrecked(vehicle_display(v)))
 		_crash_vehicle(v, false)
 		return
 	var res := FormDefs.resolve_player_death(player.form_key, other_kind)

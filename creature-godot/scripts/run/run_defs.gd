@@ -146,6 +146,9 @@ static func stunt_bonus(key: String) -> int:
 
 
 static func stunt_toast(key: String, actor: String) -> String:
+	var line := MemphisLines.stunt(key, actor)
+	if not line.is_empty():
+		return line
 	return str(stunt_def(key).get("toast", "")).replace("{NAME}", actor)
 
 
@@ -163,7 +166,7 @@ static func smoker_upgrade_cost(next_tier: int) -> int:
 
 static func form_lock_toast(form_key: String) -> String:
 	var need := form_unlock_stage(form_key)
-	return "The mothership hasn't unlocked the %s yet (Stage %d)." % [FormDefs.display(form_key), need]
+	return MemphisLines.form_locked(form_key, need)
 
 
 static func carry_upgrade_cost(next_rank: int) -> int:

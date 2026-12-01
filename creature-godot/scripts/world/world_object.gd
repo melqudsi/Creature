@@ -136,7 +136,7 @@ func apply_house_state() -> void:
 		var pc: Node = GameState.player_creature
 		var me: String = pc.creature_name if pc != null and is_instance_valid(pc) else ""
 		if not me.is_empty() and safe_owner == me and robbed_by != me:
-			GameState.show_toast("%s robbed your Big House!" % robbed_by)
+			GameState.show_toast(MemphisLines.robbed_house(robbed_by, true))
 
 ## Light up one window (plus its golden beam) per stored vault so everyone can
 ## see how loaded the house is.
@@ -273,11 +273,15 @@ func _set_claim_accent(on: bool) -> void:
 
 
 func is_atm_cooling() -> bool:
+	return atm_cooldown_left() > 0
+
+
+func atm_cooldown_left() -> int:
 	if not owner_name.begins_with("reseed:"):
-		return false
+		return 0
 	var rest := owner_name.substr(7)
 	var due := int(rest.get_slice(":", 0)) if rest.contains(":") else int(rest)
-	return due > int(Time.get_unix_time_from_system())
+	return maxi(0, due - int(Time.get_unix_time_from_system()))
 
 
 func _apply_atm_screen() -> void:

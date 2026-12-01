@@ -17,7 +17,7 @@ extends Control
 @onready var move_hint: Label = $MoveHint
 @onready var top_bar: Panel = $TopBar
 
-const HELP_TEXT := "You crash-landed in Memphis. Welcome to Earth.\n\nMove: tap or click the ground. Pinch or scroll to zoom.\nThe Dump (where you spawn) has cash on the ground — pick it up.\nHaul money to the glowing Pyramid pad downtown and deposit it to power the Beacon.\n\nStages 1–5 unlock new forms (cars, smoker, truck, bus, The Pyramid).\nClaim a house as a safe respawn. Park a smoker by houses to cook BBQ.\nRam an ATM with a car for a burst of bags. Become things by standing close and holding Become.\n\nGood luck, have fun, and don't die."
+const HELP_TEXT := "You crash-landed in Memphis. Welcome to Earth.\n\nMove: tap or click the ground. Pinch or scroll to zoom.\nThe Dump (where you spawn) has cash on the ground — pick it up.\nHaul money to the glowing Pyramid pad downtown and deposit it to power the Beacon.\nWhen you're carrying loot, a glowing arrow on the edge of the screen points to the Pyramid.\nPyramid Autopilot (auto-walk to the pad) unlocks at Stage 3 — Heavy Haul.\n\nStages 1–5 unlock new forms (cars, smoker, truck, bus, The Pyramid).\nVaults are heavy — only a Truck or MATA Bus can lift them.\nClaim a house as a safe respawn. Park a smoker by houses to cook BBQ.\nRam an ATM with a car for a burst of bags. Become things by standing close and holding Become.\n\nGood luck, have fun, and don't die funny."
 const HELP_GOLD := Color(1.0, 0.76, 0.16)
 
 var _last_region := ""
@@ -53,6 +53,11 @@ var _hud_action_accum := 0.0
 const HUD_ACTION_INTERVAL := 0.2
 var _haul_hint: Button
 var _deposit_banner: Button
+var _context_hint: Label
+var _pyr_arrow: Control
+var _pyr_arrow_head: Polygon2D
+var _pyr_arrow_label: Label
+var _mute_btn: Button
 
 func _ready() -> void:
 	theme = preload("res://assets/themes/sc2_theme.tres")
@@ -74,6 +79,8 @@ func _ready() -> void:
 	_setup_action_buttons()
 	_mount_pyramid_hud()
 	_build_haul_hint()
+	_build_context_hint()
+	_build_pyramid_arrow()
 	NetworkService.announcement_received.connect(_on_announcement_received)
 	GameState.player_stats_changed.connect(_refresh_stats)
 	GameState.toast_requested.connect(_show_toast)
@@ -127,6 +134,14 @@ func _build_menu_dropdown() -> void:
 		_menu_panel.visible = false
 		_toggle_admin_panel())
 	vb.add_child(_menu_admin_btn)
+	_mute_btn = Button.new()
+	_mute_btn.custom_minimum_size = Vector2(176, 52)
+	_mute_btn.focus_mode = Control.FOCUS_NONE
+	_refresh_mute_button()
+	_mute_btn.pressed.connect(func() -> void:
+		GameSfx.toggle_muted()
+		_refresh_mute_button())
+	vb.add_child(_mute_btn)
 
 # ---------------------------------------------------------------------------
 # Announcements: popup with OK + a loudspeaker button to re-read the latest.
@@ -346,7 +361,13 @@ func _apply_safe_area() -> void:
 
 ## Keep the bottom-left region label in sync with where the player is standing.
 ## Cheap: only touches the label when the region name actually changes.
+func _refresh_mute_button() -> void:
+	if _mute_btn:
+		_mute_btn.text = "SFX: Off" if GameSfx.muted else "SFX: On"
+
+
 func _process(delta: float) -> void:
+	_update_pyramid_arrow()
 	_hud_action_accum += delta
 	if _hud_action_accum < HUD_ACTION_INTERVAL:
 		return
@@ -422,6 +443,7 @@ func _update_money_buttons(c: Creature) -> void:
 			special_button.text = house_text
 	_update_pyramid_action_buttons(c)
 	_update_haul_hint(c)
+	_update_context_hint(c)
 
 func _setup_action_buttons() -> void:
 	become_button.visible = false
@@ -601,10 +623,11 @@ func _update_haul_hint(c: Creature) -> void:
 	if not _haul_hint:
 		return
 	var tiles := c.pyramid_haul_tiles() if c.has_method("pyramid_haul_tiles") else -1
-	var show := tiles >= 0 and not (c.has_method("can_deposit_now") and c.can_deposit_now())
+	var stage_ok := RunManager.is_available() and RunManager.stage >= 3 and not RunManager.is_blastoff()
+	var show := stage_ok and tiles >= 0 and not (c.has_method("can_deposit_now") and c.can_deposit_now())
 	_haul_hint.visible = show
 	if show:
-		var lab := "Haul to the Pyramid  ·  %d tiles  ▸" % tiles
+		var lab := "Pyramid Autopilot  ·  %d tiles  ▸" % tiles
 		if _haul_hint.text != lab:
 			_haul_hint.text = lab
 
@@ -614,7 +637,124 @@ func _on_haul_hint_pressed() -> void:
 	var c = GameState.player_creature
 	if c and is_instance_valid(c) and c.has_method("go_to_deposit_pad"):
 		c.go_to_deposit_pad()
-		GameState.show_toast("Heading to the Pyramid drop-off pad.")
+		GameState.show_toast(MemphisLines.heading_autopilot())
+
+
+func _build_context_hint() -> void:
+	_context_hint = Label.new()
+	_context_hint.name = "ContextHint"
+	_context_hint.visible = false
+	_context_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_context_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_context_hint.add_theme_font_size_override("font_size", 16)
+	_context_hint.add_theme_color_override("font_color", Color(1.0, 0.92, 0.55))
+	_context_hint.add_theme_color_override("font_outline_color", Color(0.04, 0.04, 0.08, 0.95))
+	_context_hint.add_theme_constant_override("outline_size", 8)
+	_context_hint.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_context_hint.offset_left = -260.0
+	_context_hint.offset_right = 260.0
+	_context_hint.offset_top = -64.0
+	_context_hint.offset_bottom = -28.0
+	_context_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_context_hint)
+
+
+func _update_context_hint(c: Creature) -> void:
+	if _context_hint == null:
+		return
+	if not c or not is_instance_valid(c) or not c.has_method("context_hint"):
+		_context_hint.visible = false
+		return
+	var txt := str(c.context_hint())
+	_context_hint.visible = not txt.is_empty()
+	if _context_hint.visible and _context_hint.text != txt:
+		_context_hint.text = txt
+
+
+func _build_pyramid_arrow() -> void:
+	_pyr_arrow = Control.new()
+	_pyr_arrow.name = "PyramidEdgeArrow"
+	_pyr_arrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_pyr_arrow.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_pyr_arrow.visible = false
+	add_child(_pyr_arrow)
+	_pyr_arrow_head = Polygon2D.new()
+	_pyr_arrow_head.color = Color(0.35, 0.95, 1.0, 0.95)
+	_pyr_arrow_head.polygon = PackedVector2Array([
+		Vector2(0, -16), Vector2(12, 10), Vector2(0, 4), Vector2(-12, 10),
+	])
+	_pyr_arrow.add_child(_pyr_arrow_head)
+	_pyr_arrow_label = Label.new()
+	_pyr_arrow_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_pyr_arrow_label.add_theme_font_size_override("font_size", 15)
+	_pyr_arrow_label.add_theme_color_override("font_color", Color(1.0, 0.9, 0.35))
+	_pyr_arrow_label.add_theme_color_override("font_outline_color", Color(0.04, 0.05, 0.1, 0.95))
+	_pyr_arrow_label.add_theme_constant_override("outline_size", 8)
+	_pyr_arrow_label.position = Vector2(-48, 14)
+	_pyr_arrow_label.size = Vector2(96, 22)
+	_pyr_arrow.add_child(_pyr_arrow_label)
+
+
+func _update_pyramid_arrow() -> void:
+	if _pyr_arrow == null:
+		return
+	var c = GameState.player_creature
+	if c == null or not is_instance_valid(c) or c.is_dead or c.is_spawning:
+		_pyr_arrow.visible = false
+		return
+	var carrying := 0
+	if c.has_method("_deposit_charge"):
+		carrying = int(c._deposit_charge())
+	if carrying <= 0:
+		_pyr_arrow.visible = false
+		return
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		_pyr_arrow.visible = false
+		return
+	var pad_world := GameConfig.tile_to_world(Vector2(MemphisLayout.DEPOSIT_PAD_TILE))
+	pad_world.y = 0.8
+	var vp := get_viewport_rect().size
+	# Keep the arrow off HUD buttons: menu / ?, charge bar, announce, action bar.
+	var margin := Rect2(88, 150, maxf(8.0, vp.x - 88 - 88), maxf(8.0, vp.y - 150 - 96))
+	var behind := cam.is_position_behind(pad_world)
+	var screen := cam.unproject_position(pad_world)
+	var on_screen := (not behind) and margin.has_point(screen)
+	if on_screen:
+		_pyr_arrow.visible = false
+		return
+	var origin := Vector2(vp.x * 0.5, vp.y * 0.55)
+	var dest := screen
+	if behind:
+		dest = origin + (origin - screen)
+	var edge := _clamp_to_rect_edge(origin, dest, margin)
+	var dir := dest - origin
+	if dir.length_squared() < 0.001:
+		dir = Vector2(0, -1)
+	_pyr_arrow_head.position = edge
+	_pyr_arrow_head.rotation = dir.angle() + PI * 0.5
+	var tiles := c.pyramid_haul_tiles() if c.has_method("pyramid_haul_tiles") else int(c.grid_pos.distance_to(Vector2(MemphisLayout.DEPOSIT_PAD_TILE)))
+	_pyr_arrow_label.text = "%d tiles" % maxi(tiles, 0)
+	_pyr_arrow_label.position = edge + Vector2(-48, 16)
+	_pyr_arrow.visible = true
+
+
+func _clamp_to_rect_edge(from: Vector2, to: Vector2, rect: Rect2) -> Vector2:
+	# Walk from `from` toward `to` and stop on the inset rect's border.
+	var dir := to - from
+	if dir.length_squared() < 0.0001:
+		return rect.get_center()
+	var t := 1.0
+	if dir.x > 0.0:
+		t = minf(t, (rect.end.x - from.x) / dir.x)
+	elif dir.x < 0.0:
+		t = minf(t, (rect.position.x - from.x) / dir.x)
+	if dir.y > 0.0:
+		t = minf(t, (rect.end.y - from.y) / dir.y)
+	elif dir.y < 0.0:
+		t = minf(t, (rect.position.y - from.y) / dir.y)
+	t = clampf(t, 0.0, 1.0)
+	return from + dir * t
 
 
 func _make_action_button(text: String) -> Button:

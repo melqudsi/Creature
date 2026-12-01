@@ -166,6 +166,6 @@ func _on_new_run_pressed() -> void:
 	var res: Dictionary = await RunManager.request_reset()
 	_reset_busy = false
 	if bool(res.get("ok", false)):
-		GameState.show_toast("New run — power the Pyramid again.")
+		GameState.show_toast(MemphisLines.new_run())
 	else:
 		GameState.show_toast("Couldn't start a new run — try again.")
