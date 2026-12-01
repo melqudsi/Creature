@@ -27,6 +27,7 @@ This file is the entry point for AI agents working on this project. It holds the
 | Supabase multiplayer pattern deep-dive (reusable write-up)                                                                  | `[docs/supabase-multiplayer-guide.md](docs/supabase-multiplayer-guide.md)`                 |
 | Original Godot port notes (historical)                                                                                      | `[creature-godot/docs/godot-porting-notes.md](creature-godot/docs/godot-porting-notes.md)` |
 | Current-state overview, controls, repo layout, live URL                                                                     | `[README.md](README.md)`                                                                   |
+| Power the Pyramid incremental loop (charge, stages, stunts, pyramid RPCs, run HUD)                                 | `[docs/power-the-pyramid-design.md](docs/power-the-pyramid-design.md)`                     |
 | Build-by-build history, archived web client (`_arc/`)                                                                       | `[docs/build-history.md](docs/build-history.md)`                                           |
 
 ## Universal facts (worth knowing regardless of task)
@@ -38,3 +39,4 @@ This file is the entry point for AI agents working on this project. It holds the
 - Kills/combines/claims are **client-local** by design (prototype); sync is REST polling every 1.5s.
 - Admin player is **MOE** (uppercase names, max 10 chars).
 - Current build id lives in `creature-godot/scripts/config.gd` (`GameConfig.BUILD_ID`) and must match the `#build-stamp` in `custom_shell.html`.
+- The next gameplay feature, **Power the Pyramid**, is specified in [`docs/power-the-pyramid-design.md`](docs/power-the-pyramid-design.md). Do not invent charge values, stage cuts, or form unlocks — use that doc.
