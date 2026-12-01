@@ -4,9 +4,9 @@
 
 ## Environment (dev PC)
 
-- Real Godot editor: `C:\godot47\Godot_v4.7-stable_win64.exe` (console build for CLI: `C:\godot47\Godot_v4.7-stable_win64_console.exe`). The in-repo `Godot_v4.7/` folder is an unmaterialized Google Drive FS stub — do not launch it.
-- Workspace lives on **Google Drive virtual filesystem**; git can throw phantom "File exists" errors on checkout/merge — retry, or move refs without touching the tree (`git branch -f main <sha>` + push).
-- Hostname `GamePc2`; Wi-Fi typically `192.168.1.26` (phones use the Wi-Fi IP).
+- Real Godot editor: `C:\godot47\Godot_v4.7-stable_win64.exe` (console build for CLI: `C:\godot47\Godot_v4.7-stable_win64_console.exe`). If an in-repo `Godot_v4.7/` folder appears, it is an unmaterialized Google Drive FS stub — do not launch it.
+- Workspace lives on **Google Drive virtual filesystem**; git can throw phantom "File exists" errors on checkout/merge — retry, or move refs without touching the tree (`git branch -f main <sha>` + push). Exporting large wasm/pck files here also leaves `*~RF*.TMP` leftovers (gitignored) — delete them if they pile up; do not commit them.
+- Hostname `GamePc2`; Wi-Fi typically `192.168.1.26`, Ethernet `10.5.0.2`. Phones must use the **Wi-Fi IP**.
 
 ## Compile check (do this after code changes)
 
@@ -21,7 +21,7 @@ A clean boot (no script errors printed) = all scripts compile. Note: `--check-on
 1. **Bump `GameConfig.BUILD_ID`** in `creature-godot/scripts/config.gd` AND the matching `#build-stamp` string in `creature-godot/web/custom_shell.html` (format: `build YYYY-MM-DDx`).
 2. Export: `powershell -ExecutionPolicy Bypass -File creature-godot/export-web.ps1` (imports, exports Web preset to repo-root `../index.html`, converts/copies the splash). Requires `creature-godot/loading_splash2.jpg`.
 3. Verify the exported `index.html` contains the new build stamp.
-4. Update `README.md` / relevant `docs/*.md`, commit the changed root export files + sources. **Push only when the user asks** — Pages redeploys `main` root automatically in ~1–2 min.
+4. Update the current build id in `README.md`, add a short entry to `docs/build-history.md`, and refresh any other topic docs that changed. Commit the changed root export files + sources. **Push only when the user asks** — Pages redeploys `main` root automatically in ~1–2 min.
 5. Verify live: build stamp shows bottom-right on the spawn screen.
 
 ## Export settings that must not drift
@@ -36,7 +36,15 @@ Godot can silently reserialize `export_presets.cfg` / `project.godot` on export 
 | `variant/thread_support` | **false** | Pages can't send COOP/COEP; threaded builds fail live with "SharedArrayBuffer missing" (works locally — production-only bug!) |
 | PWA orientation | `0` (any) | Portrait + landscape without flashing |
 
+
 `.nojekyll` at repo root must stay. **Never hand-edit repo-root `index.html`** — edit `custom_shell.html` and re-export (re-export after ANY shell edit).
+
+## Export outputs and splash
+
+- The Web preset exports to the **repo root** (`../index.html`, plus `index.pck`, `index.wasm`, worklets, icons, `index.service.worker.js`). `serve-web.py` and `serve-web-https.py` serve that root, not `creature-godot/web/`.
+- `creature-godot/web/` is only the custom HTML shell: **keep `custom_shell.html` and nothing else.** Do not copy or leave export artifacts (`index.wasm`, `index.pck`, `index.html`, …) in that folder — a stale copy there has been mistaken for the live build before.
+- The live PWA manifest is repo-root `manifest.webmanifest` (linked from the exported shell). It is not sourced from `creature-godot/web/`.
+- Boot splash source is `creature-godot/loading_splash2.jpg`. `export-web.ps1` converts it to `loading_splash2.png` for Godot (`project.godot` `boot_splash/image`) and copies the JPEG to repo-root `index.png` for a smaller deploy. Older `loading_splash.png` / `loading_splash1.png` files were unused duplicates and have been removed — do not reintroduce them.
 
 ## Local / phone testing
 
@@ -45,7 +53,7 @@ Godot wasm requires HTTPS off localhost:
 ```powershell
 cd creature-godot
 python serve-web.py         # http://localhost:8080  (desktop only)
-python serve-web-https.py   # https://<wifi-ip>:8443 (phone; accept self-signed cert)
+python serve-web-https.py   # https://<wifi-ip>:8443 (phone; accept self-signed cert; use 192.168.x, not Ethernet)
 ```
 
 Ports 8443/8080 auto-enable **dev mode** in the shell (unregisters service workers, clears cached wasm/pck) so re-export → refresh is enough. `?dev=1` forces dev mode on any host; `?dev=0` forces service workers on (to test PWA caching). Installed PWA: fully close and reopen after re-export.

@@ -1,24 +1,21 @@
 # Agent Index — START HERE
 
-This file is the entry point for AI agents working on this project. It holds the general rules and points to topic docs so you only load the context you actually need. **Do not read the whole README up front** — it's the full historical record and will bloat your context.
+This file is the entry point for AI agents working on this project. It holds the general rules and points to topic docs so you only load the context you actually need. **Do not read the whole repo up front.** [`README.md`](README.md) is a short current-state overview; build-by-build history lives in [`docs/build-history.md`](docs/build-history.md).
 
 ## What this project is (one paragraph)
 
-**Creature** — a multiplayer alien-shapeshifting sandbox set in a simplified Memphis. Godot 4.7 client (`creature-godot/`), web-exported to the repo root and served by GitHub Pages; Supabase (anonymous auth + Postgres/RLS, REST polling — no realtime) as the shared backend. Players shapeshift into cars/props/animals, collect and steal physical money, claim houses, and kill each other in funny ways. Live: [https://melqudsi.github.io/Creature/](https://melqudsi.github.io/Creature/)
+**Creature** — a multiplayer alien-shapeshifting sandbox set in a simplified Memphis. Godot 4.7 client (`creature-godot/`), web-exported to the repo root and served by GitHub Pages; Supabase (anonymous auth + Postgres/RLS, REST polling — no realtime) as the shared backend. Players shapeshift into cars/props/animals, collect and steal physical money, claim houses, and kill each other in funny ways. Live: [https://melqudsi.github.io/Creature/](https://melqudsi.github.io/Creature/). Current shipped build: **`build 2026-07-11a`**.
 
 ## Rules for using this index (and in general)
 
 1. **Route by task, load minimally.** Find your task in the routing table below and read only the doc(s) listed. Pull in a second doc only when the task actually crosses topics.
 2. **Ask clarifying questions** before implementing if the request is ambiguous, conflicts with existing design, or has meaningful trade-offs. Don't guess at game-design intent — the user (MOE) decides design.
-3. **Maintain the docs as you work.** When you change behavior, update the relevant `docs/*.md` topic file in the same task (keep them current, concise, and deduplicated — move detail, don't copy it). Add a short build entry to `README.md`'s current section when shipping a build. If you create a genuinely new topic, add a new doc and register it in the routing table here.
+3. **Maintain the docs as you work.** When you change behavior, update the relevant `docs/*.md` topic file in the same task (keep them current, concise, and deduplicated — move detail, don't copy it). When shipping a build, bump the current build id in `README.md` and add a short entry to [`docs/build-history.md`](docs/build-history.md). If you create a genuinely new topic, add a new doc and register it in the routing table here.
 4. **Test after code updates when possible.** Minimum: run the headless compile check after any GDScript change (command in `docs/build-deploy-testing.md`). For gameplay changes, boot the game in the editor or dev server and exercise the changed path when practical; for backend/REST changes, verify with a real REST call. Report what you tested and what you couldn't.
 5. **Ship discipline:** bump `BUILD_ID` (config + shell) on every export; commit when asked; **never push to GitHub unless the user explicitly asks** (pushing deploys the live game).
 6. `_first.txt` (gitignored) holds credentials — never commit it or secrets.
 
-
-
 ## Routing table — read the right doc for the task
-
 
 | Task involves…                                                                                                              | Read                                                                                       |
 | --------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
@@ -29,17 +26,15 @@ This file is the entry point for AI agents working on this project. It holds the
 | Godot code map (which script owns what), HUD/UI/admin panel, onboarding, camera/input, meshes, engine gotchas, perf rules   | `[docs/godot-client-internals.md](docs/godot-client-internals.md)`                         |
 | Supabase multiplayer pattern deep-dive (reusable write-up)                                                                  | `[docs/supabase-multiplayer-guide.md](docs/supabase-multiplayer-guide.md)`                 |
 | Original Godot port notes (historical)                                                                                      | `[creature-godot/docs/godot-porting-notes.md](creature-godot/docs/godot-porting-notes.md)` |
-| Full build-by-build history, roadmap checklists, legacy web client (`_arc/`)                                                | `[README.md](README.md)` (historical record — search it, don't read linearly)              |
-
-
-
+| Current-state overview, controls, repo layout, live URL                                                                     | `[README.md](README.md)`                                                                   |
+| Build-by-build history, archived web client (`_arc/`)                                                                       | `[docs/build-history.md](docs/build-history.md)`                                           |
 
 ## Universal facts (worth knowing regardless of task)
 
-- Real Godot binary: `C:\godot47\Godot_v4.7-stable_win64_console.exe` (repo's `Godot_v4.7/` folder is a Drive-FS stub — don't launch it). Workspace is on Google Drive FS (git can hiccup; retry).
+- Real Godot binary: `C:\godot47\Godot_v4.7-stable_win64_console.exe`. If an in-repo `Godot_v4.7/` folder appears, it is a Drive-FS stub — do not launch it. Workspace is on Google Drive FS (git can hiccup; retry). Drive export temps match `*~RF*.TMP` (gitignored) — delete them if they pile up; do not commit them.
 - Dev shell is PowerShell — `&&` doesn't work, use `;`.
-- Web export lands at the **repo root** (`index.html`, `index.pck`, …); GitHub Pages serves `main`'s root. Never hand-edit root `index.html` — edit `creature-godot/web/custom_shell.html` and re-export.
+- Web export lands at the **repo root** (`index.html`, `index.pck`, `index.wasm`, …); GitHub Pages serves `main`'s root. Never hand-edit root `index.html` — edit `creature-godot/web/custom_shell.html` and re-export. That folder should contain **only** the shell; do not leave export artifacts there.
+- Boot splash source is `creature-godot/loading_splash2.jpg` (converted to `loading_splash2.png` for Godot by `export-web.ps1`).
 - Kills/combines/claims are **client-local** by design (prototype); sync is REST polling every 1.5s.
 - Admin player is **MOE** (uppercase names, max 10 chars).
-- Current build id lives in `creature-godot/scripts/config.gd` (`GameConfig.BUILD_ID`).
-
+- Current build id lives in `creature-godot/scripts/config.gd` (`GameConfig.BUILD_ID`) and must match the `#build-stamp` in `custom_shell.html`.
