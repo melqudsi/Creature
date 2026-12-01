@@ -4,7 +4,18 @@ This is the build-by-build record of **Creature**, moved out of `README.md` on 2
 
 **Current rules and setup live in the topic docs** (`docs/gameplay-features.md`, `docs/architecture-networking.md`, `docs/build-deploy-testing.md`, and the rest of the routing table in [`_agent_index.md`](../_agent_index.md)). Later builds supersede earlier slice notes in this file — treat this as history, not the live design.
 
-The current shipped build is **`build 2026-07-11a`**.
+The current shipped build is **`build 2026-12-01a`**.
+
+## Power the Pyramid, UX/SFX, and visual polish (`build 2026-12-01a`)
+
+Shipped the shared **Power the Pyramid** loop plus the follow-up UX, audio, humor, and visual passes:
+
+- **Power the Pyramid** — haul stacks, bags, vaults, and FedEx cargo crates to the walkable Drop-Off Pad just south of The Pyramid (`DEPOSIT_PAD_TILE` 27, 27). Shared Beacon Charge (cap 1000) unlocks five stages (0 / 80 / 200 / 450 / 750) and Blastoff. **Start New Run** (and the 1.5s poll for other clients) fully resets the pad label, Stage 1 beacon, and recap — no leftover `BLASTOFF` text.
+- **New-player / haul UX** — a cyan/gold viewport-edge Pyramid arrow with a tile-distance readout appears while carrying loot and hides when the pad is on-screen. **Pyramid Autopilot** (auto-walk) unlocks at Stage 3 (Heavy Haul). Spawning or respawning at The Dump guarantees 2 nearby cash stacks if the yard is empty (35s anti-farm cooldown; those 2 are reserved even when the city-wide stack cap is full). Proximity hints cover vaults that only a Truck or MATA Bus can lift, ATM cooldowns, smokers parked away from houses, locked forms, Big House vault cost, and full carry.
+- **SFX and humor** — lightweight procedural `GameSfx` autoload (spawn, pickup, shapeshift, death, explosion, ATM, stage-up, error, deposit) with a menu mute. Randomized GTA-style Memphis toast and kill-feed lines (`memphis_lines.gd`).
+- **Visual Passes 1–3** (and Pass 4 polish) — deposit pad/banner and charge UX, Stage 3 crate-crash fix, richer Memphis landmarks, Blastoff visual reset on a new run, and an unobstructed billboarded `MEMPHIS ZOO` sign mounted above the arch.
+
+The *shared* lobby meter still needs [`supabase/migration-pyramid-runs.sql`](../supabase/migration-pyramid-runs.sql) run in the Supabase SQL Editor; solo / editor sessions keep a local meter until then.
 
 ## Archived web client
 
