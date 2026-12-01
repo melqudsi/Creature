@@ -15,6 +15,7 @@ signal form_changed(form_key: String)
 signal interaction_changed(can_become: bool, form_display: String)
 signal explosion_requested(world_pos: Vector3, radius: float)
 signal money_combined(world_pos: Vector3)
+signal loot_picked_requested(world_pos: Vector3, type_key: String)
 signal blood_splat_requested(world_pos: Vector3)
 signal vehicle_wreck_requested(world_pos: Vector3, form_key: String)
 ## The local player died: the camera should zoom in on the death spot so the

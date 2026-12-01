@@ -57,6 +57,8 @@ static func build(visual: String, tint: Color = Color(0.6, 0.6, 0.6)) -> Node3D:
 			return _build_pyramid()
 		"bigbox":
 			return _build_bigbox(tint)
+		"fedex":
+			return _build_fedex_hub()
 		"tiger":
 			return _build_tiger()
 		"bear":
@@ -206,18 +208,46 @@ static func _build_cone() -> Node3D:
 
 static func _build_building() -> Node3D:
 	var root := Node3D.new()
+	var wall := _mat(Color.from_hsv(randf_range(0.05, 0.12), 0.28, 0.78), 0.88)
 	var base_mesh := BoxMesh.new()
 	base_mesh.size = Vector3(1.45, 0.85, 1.25)
-	root.add_child(_mesh_node(base_mesh, _mat(Color.from_hsv(randf_range(0.05, 0.12), 0.28, 0.78), 0.88), Vector3(0, 0.425, 0)))
+	root.add_child(_mesh_node(base_mesh, wall, Vector3(0, 0.425, 0)))
 	var roof_mesh := BoxMesh.new()
 	roof_mesh.size = Vector3(1.75, 0.18, 1.5)
 	root.add_child(_mesh_node(roof_mesh, _mat(Color(0.44, 0.12, 0.08), 0.72), Vector3(0, 0.95, 0)))
+	# Light eave trim so the roofline pops.
+	var eave := BoxMesh.new()
+	eave.size = Vector3(1.8, 0.05, 1.55)
+	root.add_child(_mesh_node(eave, _mat(Color(0.92, 0.9, 0.84), 0.8), Vector3(0, 0.88, 0)))
 	var chimney_mesh := BoxMesh.new()
-	chimney_mesh.size = Vector3(0.18, 0.35, 0.18)
-	root.add_child(_mesh_node(chimney_mesh, _mat(Color(0.22, 0.12, 0.1)), Vector3(0.42, 1.18, 0.22)))
+	chimney_mesh.size = Vector3(0.18, 0.4, 0.18)
+	root.add_child(_mesh_node(chimney_mesh, _mat(Color(0.22, 0.12, 0.1)), Vector3(0.42, 1.2, 0.22)))
+	var cap := BoxMesh.new()
+	cap.size = Vector3(0.24, 0.05, 0.24)
+	root.add_child(_mesh_node(cap, _mat(Color(0.18, 0.1, 0.08)), Vector3(0.42, 1.42, 0.22)))
+	# Porch slab in front of the door.
+	var porch := BoxMesh.new()
+	porch.size = Vector3(0.7, 0.07, 0.28)
+	root.add_child(_mesh_node(porch, _mat(Color(0.42, 0.32, 0.22), 0.85), Vector3(0, 0.04, -0.76)))
 	var door_mesh := BoxMesh.new()
 	door_mesh.size = Vector3(0.28, 0.45, 0.04)
 	root.add_child(_mesh_node(door_mesh, _mat(Color(0.23, 0.13, 0.07)), Vector3(0, 0.225, -0.65)))
+	var knob := SphereMesh.new()
+	knob.radius = 0.02
+	knob.height = 0.04
+	root.add_child(_mesh_node(knob, _mat(Color(0.85, 0.7, 0.3), 0.3, 0.7), Vector3(0.09, 0.22, -0.68)))
+	# Warm window panes flanking the door.
+	var pane_mat := _mat(Color(1.0, 0.88, 0.45), 0.35)
+	pane_mat.emission_enabled = true
+	pane_mat.emission = Color(1.0, 0.82, 0.35)
+	pane_mat.emission_energy_multiplier = 0.7
+	for x in [-0.42, 0.42]:
+		var frame := BoxMesh.new()
+		frame.size = Vector3(0.28, 0.3, 0.03)
+		root.add_child(_mesh_node(frame, _mat(Color(0.9, 0.88, 0.82), 0.8), Vector3(x, 0.5, -0.64)))
+		var pane := BoxMesh.new()
+		pane.size = Vector3(0.22, 0.24, 0.025)
+		root.add_child(_mesh_node(pane, pane_mat, Vector3(x, 0.5, -0.655)))
 	# No random rotation: houses are snapped to face south or east by the
 	# spawner so the door (and Big House windows) always face the camera.
 	return root
@@ -367,9 +397,32 @@ static func _build_tower() -> Node3D:
 		band.size = Vector3(1.4, 0.12, 1.2)
 		root.add_child(_mesh_node(band, band_mat, Vector3(0, y, 0)))
 		y += 0.55
+	# Rooftop lip + AC unit.
+	var lip := BoxMesh.new()
+	lip.size = Vector3(1.45, 0.08, 1.25)
+	root.add_child(_mesh_node(lip, _mat(Color(0.2, 0.22, 0.26), 0.4, 0.3), Vector3(0, h + 0.02, 0)))
 	var roof := BoxMesh.new()
-	roof.size = Vector3(0.5, 0.25, 0.5)
-	root.add_child(_mesh_node(roof, _mat(Color(0.25, 0.27, 0.3), 0.7), Vector3(0.2, h + 0.12, 0.1)))
+	roof.size = Vector3(0.42, 0.22, 0.5)
+	root.add_child(_mesh_node(roof, _mat(Color(0.28, 0.3, 0.34), 0.55, 0.15), Vector3(0.28, h + 0.16, 0.12)))
+	# Cool vertical accent strip + a couple of lit window rows.
+	var accent := _mat(Color(0.55, 0.85, 1.0), 0.3)
+	accent.emission_enabled = true
+	accent.emission = Color(0.45, 0.8, 1.0)
+	accent.emission_energy_multiplier = 0.8
+	var strip := BoxMesh.new()
+	strip.size = Vector3(0.08, h * 0.85, 0.08)
+	root.add_child(_mesh_node(strip, accent, Vector3(0.68, h * 0.5, -0.58)))
+	var win := _mat(Color(0.7, 0.85, 1.0), 0.3)
+	win.emission_enabled = true
+	win.emission = Color(0.85, 0.92, 1.0)
+	win.emission_energy_multiplier = 0.55
+	var wy := 0.7
+	while wy < h - 0.35:
+		for x in [-0.35, 0.35]:
+			var pane := BoxMesh.new()
+			pane.size = Vector3(0.22, 0.2, 0.03)
+			root.add_child(_mesh_node(pane, win, Vector3(x, wy, -0.58)))
+		wy += 0.7
 	return root
 
 ## The Memphis Pyramid: a shiny 4-sided pyramid (cylinder with 4 radial segs).
@@ -427,6 +480,49 @@ static func _build_bigbox(tint: Color) -> Node3D:
 	var door := BoxMesh.new()
 	door.size = Vector3(0.7, 0.55, 0.05)
 	root.add_child(_mesh_node(door, _mat(Color(0.2, 0.26, 0.3), 0.3, 0.0), Vector3(0.5, 0.28, 0.76)))
+	return root
+
+
+## Distinct FedEx Superhub: purple body, orange brand band, loading dock, beacon.
+static func _build_fedex_hub() -> Node3D:
+	var root := Node3D.new()
+	var wall := _mat(Color(0.22, 0.12, 0.36), 0.7)
+	var slab := BoxMesh.new()
+	slab.size = Vector3(3.1, 1.15, 1.8)
+	root.add_child(_mesh_node(slab, wall, Vector3(0.5, 0.58, 0)))
+	var orange := _mat(Color(1.0, 0.48, 0.08), 0.45)
+	orange.emission_enabled = true
+	orange.emission = Color(1.0, 0.45, 0.08)
+	orange.emission_energy_multiplier = 0.55
+	var band := BoxMesh.new()
+	band.size = Vector3(3.14, 0.32, 1.84)
+	root.add_child(_mesh_node(band, orange, Vector3(0.5, 1.22, 0)))
+	var sign := Label3D.new()
+	sign.text = "FEDEX"
+	sign.font_size = 64
+	sign.modulate = Color(1, 1, 1)
+	sign.outline_size = 10
+	sign.outline_modulate = Color(0.15, 0.05, 0.25, 1)
+	sign.position = Vector3(0.5, 1.22, 0.95)
+	root.add_child(sign)
+	# Loading dock / door bays.
+	var dock := _mat(Color(0.12, 0.1, 0.16), 0.5)
+	for x in [-0.35, 0.85]:
+		var bay := BoxMesh.new()
+		bay.size = Vector3(0.7, 0.55, 0.06)
+		root.add_child(_mesh_node(bay, dock, Vector3(x, 0.3, 0.93)))
+	# Roof sort tower + purple beacon.
+	var tower := BoxMesh.new()
+	tower.size = Vector3(0.45, 0.7, 0.45)
+	root.add_child(_mesh_node(tower, _mat(Color(0.3, 0.16, 0.48), 0.5), Vector3(1.3, 1.7, 0)))
+	var nub := SphereMesh.new()
+	nub.radius = 0.1
+	nub.height = 0.2
+	var glint := _mat(Color(0.85, 0.5, 1.0), 0.25)
+	glint.emission_enabled = true
+	glint.emission = Color(0.8, 0.4, 1.0)
+	glint.emission_energy_multiplier = 1.6
+	root.add_child(_mesh_node(nub, glint, Vector3(1.3, 2.15, 0)))
 	return root
 
 static func _build_mata_bus() -> Node3D:
@@ -642,15 +738,41 @@ static func _build_money_stack() -> Node3D:
 
 static func _build_cargo_crate() -> Node3D:
 	var root := Node3D.new()
+	var purple := _mat(Color(0.38, 0.14, 0.62), 0.45, 0.1)
+	purple.emission_enabled = true
+	purple.emission = Color(0.3, 0.08, 0.5)
+	purple.emission_energy_multiplier = 0.25
 	var box := BoxMesh.new()
-	box.size = Vector3(0.48, 0.36, 0.38)
-	root.add_child(_mesh_node(box, _mat(Color(0.42, 0.2, 0.62), 0.7), Vector3(0, 0.2, 0)))
+	box.size = Vector3(0.52, 0.38, 0.4)
+	root.add_child(_mesh_node(box, purple, Vector3(0, 0.22, 0)))
+	var orange := _mat(Color(1.0, 0.5, 0.1), 0.4)
+	orange.emission_enabled = true
+	orange.emission = Color(1.0, 0.45, 0.08)
+	orange.emission_energy_multiplier = 0.7
 	var band := BoxMesh.new()
-	band.size = Vector3(0.5, 0.06, 0.4)
-	root.add_child(_mesh_node(band, _mat(Color(0.85, 0.55, 0.12), 0.45), Vector3(0, 0.2, 0)))
+	band.size = Vector3(0.54, 0.07, 0.42)
+	root.add_child(_mesh_node(band, orange, Vector3(0, 0.22, 0)))
 	var lid := BoxMesh.new()
-	lid.size = Vector3(0.5, 0.05, 0.4)
-	root.add_child(_mesh_node(lid, _mat(Color(0.32, 0.14, 0.5), 0.65), Vector3(0, 0.4, 0)))
+	lid.size = Vector3(0.54, 0.05, 0.42)
+	root.add_child(_mesh_node(lid, _mat(Color(0.28, 0.1, 0.48), 0.5), Vector3(0, 0.43, 0)))
+	# Beacon glint on the lid so crates pop from a distance.
+	var nub := SphereMesh.new()
+	nub.radius = 0.05
+	nub.height = 0.1
+	var glint_mat := _mat(Color(1.0, 0.7, 0.2), 0.25)
+	glint_mat.emission_enabled = true
+	glint_mat.emission = Color(1.0, 0.75, 0.25)
+	glint_mat.emission_energy_multiplier = 1.8
+	root.add_child(_mesh_node(nub, glint_mat, Vector3(0, 0.52, 0)))
+	var tag := Label3D.new()
+	tag.text = "FX"
+	tag.font_size = 28
+	tag.modulate = Color(1.0, 0.85, 0.3)
+	tag.outline_size = 8
+	tag.outline_modulate = Color(0.1, 0.02, 0.12, 1)
+	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	tag.position = Vector3(0, 0.72, 0)
+	root.add_child(tag)
 	return root
 
 static func _build_money_bag() -> Node3D:

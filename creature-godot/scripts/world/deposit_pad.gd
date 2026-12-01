@@ -41,13 +41,19 @@ func _process(delta: float) -> void:
 		_label.position.y = 1.9 + 0.08 * sin(_pulse * 1.1)
 	if _beacon:
 		var energy := _beacon_energy()
-		_beacon.scale = Vector3(1.0 + 0.15 * sin(_pulse * 0.7), 1.0, 1.0 + 0.15 * sin(_pulse * 0.7))
+		var widen := _beacon_width()
+		_beacon.scale = Vector3(widen * (1.0 + 0.12 * sin(_pulse * 0.7)), 1.0, widen * (1.0 + 0.12 * sin(_pulse * 0.7)))
 		var bmat := _beacon.material_override as StandardMaterial3D
 		if bmat:
-			bmat.albedo_color.a = 0.18 + 0.35 * energy
-			bmat.emission_energy_multiplier = 0.6 + 2.4 * energy
+			var col := _beacon_color()
+			bmat.albedo_color = Color(col.r, col.g, col.b, 0.16 + 0.4 * energy)
+			bmat.emission = col
+			bmat.emission_energy_multiplier = 0.7 + 3.0 * energy
 	if _beacon_light:
-		_beacon_light.light_energy = 0.4 + 3.6 * _beacon_energy()
+		_beacon_light.light_color = _beacon_color()
+		_beacon_light.light_energy = 0.5 + 4.0 * _beacon_energy()
+		_beacon_light.omni_range = 10.0 + 8.0 * _beacon_energy()
+	_pulse_stage_rings()
 
 
 func _build_pad() -> void:
@@ -89,10 +95,10 @@ func _build_pad() -> void:
 	# Floating prompt.
 	_label = Label3D.new()
 	_label.text = "DEPOSIT CASH"
-	_label.font_size = 64
-	_label.modulate = Color(1.0, 0.92, 0.35)
-	_label.outline_modulate = Color(0.15, 0.08, 0.0)
-	_label.outline_size = 8
+	_label.font_size = 68
+	_label.modulate = Color(0.85, 0.98, 1.0)
+	_label.outline_modulate = Color(0.02, 0.04, 0.08, 1.0)
+	_label.outline_size = 16
 	_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_label.no_depth_test = true
 	_label.position = Vector3(0, 1.9, 0)
@@ -136,6 +142,7 @@ func _build_beacon() -> void:
 	_beacon_light.position = Vector3(0, 3.2, 0)
 	_beacon_light.shadow_enabled = false
 	hold.add_child(_beacon_light)
+	_build_stage_rings(hold)
 
 
 func _on_run_updated(_row: Dictionary) -> void:
@@ -156,12 +163,80 @@ func _apply_charge(charge: int) -> void:
 	_beacon_energy()
 
 
+var _stage_rings: Array[MeshInstance3D] = []
+
+
+func _build_stage_rings(hold: Node3D) -> void:
+	_stage_rings.clear()
+	for i in 3:
+		var ring := MeshInstance3D.new()
+		var torus := TorusMesh.new()
+		torus.inner_radius = 0.55 + float(i) * 0.28
+		torus.outer_radius = 0.72 + float(i) * 0.28
+		ring.mesh = torus
+		ring.material_override = _unshaded(Color(0.55, 0.95, 1.0, 0.0))
+		ring.position = Vector3(0, 3.1 + float(i) * 1.4, 0)
+		ring.visible = false
+		hold.add_child(ring)
+		_stage_rings.append(ring)
+
+
+func _pulse_stage_rings() -> void:
+	var st := 1
+	if RunManager.is_available():
+		st = 6 if RunManager.is_blastoff() else RunManager.stage
+	var energy := _beacon_energy()
+	var col := _beacon_color()
+	for i in _stage_rings.size():
+		var ring := _stage_rings[i]
+		var show := st >= (3 + i) or st >= 6
+		ring.visible = show
+		if not show:
+			continue
+		var mat := ring.material_override as StandardMaterial3D
+		if mat:
+			var a := 0.18 + 0.22 * energy + 0.08 * sin(_pulse * (1.1 + float(i) * 0.3))
+			mat.albedo_color = Color(col.r, col.g, col.b, a)
+			mat.emission = col
+			mat.emission_energy_multiplier = 0.6 + 1.8 * energy
+		ring.rotation.y = _pulse * (0.4 + float(i) * 0.15)
+
+
+func _beacon_color() -> Color:
+	if not RunManager.is_available():
+		return Color(0.5, 0.9, 1.0)
+	if RunManager.is_blastoff():
+		return Color(1.0, 0.95, 0.75)
+	match RunManager.stage:
+		1:
+			return Color(0.45, 0.88, 1.0)
+		2:
+			return Color(0.4, 0.95, 0.95)
+		3:
+			return Color(0.55, 0.95, 0.7)
+		4:
+			return Color(1.0, 0.82, 0.35)
+		_:
+			return Color(1.0, 0.93, 0.75)
+
+
+func _beacon_width() -> float:
+	if RunManager.is_blastoff():
+		return 1.55
+	if not RunManager.is_available():
+		return 0.85
+	return 0.75 + 0.16 * float(RunManager.stage)
+
+
 func _beacon_energy() -> float:
 	if not RunManager.is_available():
 		return 0.12
 	if RunManager.is_blastoff():
 		return 1.0
-	return clampf(float(RunManager.charge) / float(RunDefs.CHARGE_CAP), 0.08, 1.0)
+	var st := float(maxi(RunManager.stage, 1))
+	var cap := float(RunDefs.CHARGE_CAP)
+	var frac := clampf(float(RunManager.charge) / cap, 0.0, 1.0)
+	return clampf(0.10 + 0.14 * st + 0.25 * frac, 0.12, 1.0)
 
 
 func _on_deposit_burst(world_pos: Vector3, amount: int) -> void:

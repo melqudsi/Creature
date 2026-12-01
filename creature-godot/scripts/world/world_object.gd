@@ -180,6 +180,13 @@ func set_spawn_position(pos: Vector3) -> void:
 func is_shapeshiftable() -> bool:
 	return not form_key.is_empty() and tier == 0
 
+## Ground-idle money/crates: not hidden and not currently carried.
+## WorldObject has no `state` field — the shared row's state is mirrored here
+## via `consumed` + `carried_by` (see apply_row / Creature.pick_up_nearest).
+func is_idle_on_ground() -> bool:
+	return not consumed and carried_by.is_empty()
+
+
 func is_money() -> bool:
 	return tier > 0
 
@@ -197,17 +204,23 @@ func _refresh_owner_label() -> void:
 	if _owner_label == null or not is_instance_valid(_owner_label):
 		_owner_label = Label3D.new()
 		_owner_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		_owner_label.font_size = 32
+		_owner_label.no_depth_test = true
+		_owner_label.font_size = 36
+		_owner_label.outline_size = 12
+		_owner_label.outline_modulate = Color(0.03, 0.03, 0.05, 0.95)
 		_owner_label.position = Vector3(0, 0.95, 0)
-		_owner_label.modulate = Color(1.0, 0.92, 0.35)
+		_owner_label.modulate = Color(0.95, 0.98, 1.0)
 		add_child(_owner_label)
 	if is_safe_house:
 		_owner_label.text = "%s's Big House" % safe_owner if is_big else "%s's Safe House" % safe_owner
 		_owner_label.position = Vector3(0, 2.6 if is_big else 1.9, 0)
-		_owner_label.modulate = Color(0.55, 1.0, 0.7)
+		_owner_label.modulate = Color(0.7, 1.0, 0.82)
 	else:
 		var thing := "Money Bag" if tier == FormDefs.TIER_BAG else "Vault"
+		if type_key == "cargo_crate":
+			thing = "Cargo Crate"
 		_owner_label.text = "%s's %s" % [owner_name, thing]
+		_owner_label.modulate = Color(0.95, 0.98, 1.0)
 	_owner_label.visible = not consumed
 
 func consume() -> void:

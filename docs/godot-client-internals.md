@@ -20,7 +20,7 @@ Godot **4.7+**, Forward+. Main scene `scenes/main.tscn`. Use `class_name` + type
 | `scripts/forms/object_mesh.gd` | `ObjectMesh`: procedural meshes shared by props + shapeshifted players; human rig + `animate_biped` |
 | `scripts/units/creature.gd` | Player/remote creature: movement, shapeshift, contacts/kills, carrying, specials, house actions, death |
 | `scripts/world/world_map.gd` | Map build, object spawn/sync, explosions, transient FX, occlusion fade, safe-house index |
-| `scripts/world/world_object.gd` | Shared object node: money labels, safe-house/Big-House segments, window glow, occlusion fade |
+| `scripts/world/world_object.gd` | Shared object node: money labels, safe-house/Big-House segments, window glow, occlusion fade. Has no `state` field — idle vs carried is `is_idle_on_ground()` (`consumed` + `carried_by`). |
 | `scripts/world/memphis_layout.gd` | `MemphisLayout`: regions, roads, landmarks, scatter (fixed seed) |
 | `scripts/world/grid_nav.gd` | A* pathfinding (8-dir, LOS simplification) around `GameState.blocked_tiles` (a Dictionary — perf) |
 | `scripts/world/npc_traffic.gd` / `npc_humans.gd` / `zoo_animals.gd` | Client-local NPCs (traffic / pedestrians / zoo) |

@@ -1800,6 +1800,7 @@ func pick_up_nearest() -> void:
 		NetworkService.carry_world_object(obj.object_id, NetworkService.get_user_id(),
 			creature_name if switched else "")
 	update_carried_display(carried_tiers())
+	GameState.loot_picked_requested.emit(position, str(obj.type_key))
 	if switched:
 		GameState.show_toast("Took %s's %s — it's yours now" % [prev_owner, FormDefs.tier_display(obj.tier)])
 		_broadcast_toast_event("%s snatched %s's %s!" % [creature_name, prev_owner, FormDefs.tier_display(obj.tier)])

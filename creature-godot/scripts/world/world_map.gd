@@ -125,6 +125,7 @@ func _ready() -> void:
 	# Propane tanks and other blasts ask the world to spawn an explosion here.
 	GameState.explosion_requested.connect(spawn_explosion)
 	GameState.money_combined.connect(spawn_money_combine_fx)
+	GameState.loot_picked_requested.connect(spawn_loot_pickup_fx)
 	GameState.blood_splat_requested.connect(spawn_blood_splat)
 	GameState.vehicle_wreck_requested.connect(spawn_vehicle_wreck)
 	if click_marker:
@@ -219,11 +220,7 @@ func _build_river() -> void:
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(river_w, map_h)
 	water.mesh = plane
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.23, 0.36, 0.48)
-	mat.roughness = 0.25
-	mat.metallic = 0.1
-	water.material_override = mat
+	water.material_override = _water_material(8.0)
 	water.position = Vector3(river_w * 0.5, -0.45, map_h * 0.5)
 	root.add_child(water)
 
@@ -286,9 +283,17 @@ func _build_bridge() -> void:
 	var deck_mesh := BoxMesh.new()
 	deck_mesh.size = Vector3(deck_w, 0.2, deck_d)
 	deck.mesh = deck_mesh
-	deck.material_override = _quad_mat(Color(0.35, 0.36, 0.38))
+	deck.material_override = _mat_lit(Color(0.32, 0.33, 0.36), 0.55, 0.25)
 	deck.position = Vector3(cx, -0.08, cz)
 	root.add_child(deck)
+	# Dark fascia so the deck silhouette reads against the water.
+	var fascia := MeshInstance3D.new()
+	var fascia_mesh := BoxMesh.new()
+	fascia_mesh.size = Vector3(deck_w + 0.08, 0.28, deck_d + 0.08)
+	fascia.mesh = fascia_mesh
+	fascia.material_override = _mat_lit(Color(0.18, 0.19, 0.22), 0.6, 0.2)
+	fascia.position = Vector3(cx, -0.22, cz)
+	root.add_child(fascia)
 	var body := StaticBody3D.new()
 	var col := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
@@ -297,36 +302,46 @@ func _build_bridge() -> void:
 	body.add_child(col)
 	deck.add_child(body)
 
-	var rail_mat := _quad_mat(Color(0.55, 0.56, 0.6))
+	var rail_mat := _mat_lit(Color(0.72, 0.74, 0.8), 0.35, 0.55)
 	for dz in [-deck_d * 0.5 + 0.1, deck_d * 0.5 - 0.1]:
 		var rail := MeshInstance3D.new()
 		var rail_mesh := BoxMesh.new()
-		rail_mesh.size = Vector3(deck_w, 0.22, 0.12)
+		rail_mesh.size = Vector3(deck_w, 0.28, 0.14)
 		rail.mesh = rail_mesh
 		rail.material_override = rail_mat
-		rail.position = Vector3(cx, 0.13, cz + dz)
+		rail.position = Vector3(cx, 0.16, cz + dz)
 		root.add_child(rail)
 
-	var pier_mat := _quad_mat(Color(0.5, 0.5, 0.52))
+	var pier_mat := _mat_lit(Color(0.42, 0.43, 0.46), 0.55, 0.3)
 	for px in [3.0, 8.0, 13.0]:
 		var pier := MeshInstance3D.new()
 		var pier_mesh := BoxMesh.new()
-		pier_mesh.size = Vector3(0.5, 0.5, deck_d - 0.6)
+		pier_mesh.size = Vector3(0.6, 0.7, deck_d - 0.5)
 		pier.mesh = pier_mesh
 		pier.material_override = pier_mat
-		pier.position = Vector3(px, -0.35, cz)
+		pier.position = Vector3(px, -0.45, cz)
 		root.add_child(pier)
 
-	# The two arches of the "M".
-	var arch_mat := _quad_mat(Color(0.88, 0.9, 0.94))
+	# The two arches of the "M" — brighter steel so they silhouette the sky.
+	var arch_mat := _mat_lit(Color(0.9, 0.92, 0.96), 0.22, 0.7)
+	arch_mat.emission_enabled = true
+	arch_mat.emission = Color(0.75, 0.8, 0.9)
+	arch_mat.emission_energy_multiplier = 0.25
 	for ax in [4.2, 11.6]:
 		var arch := MeshInstance3D.new()
 		var prism := PrismMesh.new()
-		prism.size = Vector3(6.4, 1.5, 0.18)
+		prism.size = Vector3(6.6, 1.85, 0.22)
 		arch.mesh = prism
 		arch.material_override = arch_mat
-		arch.position = Vector3(ax, 0.77, cz)
+		arch.position = Vector3(ax, 0.95, cz)
 		root.add_child(arch)
+		var lamp := OmniLight3D.new()
+		lamp.light_color = Color(1.0, 0.92, 0.75)
+		lamp.light_energy = 1.6
+		lamp.omni_range = 8.0
+		lamp.shadow_enabled = false
+		lamp.position = Vector3(ax, 1.7, cz)
+		root.add_child(lamp)
 
 	# Center divider + painted name on the deck.
 	var stripe := MeshInstance3D.new()
@@ -450,7 +465,8 @@ func _tile_on_other_road(tile: Vector2i, own_rect: Rect2i) -> bool:
 ## Light concrete strips along both edges of a street (future human-NPC turf).
 ## Drawn BELOW all road asphalt so crossing roads pave over them cleanly.
 func _add_sidewalks(rect: Rect2i, horizontal: bool, parent: Node3D) -> void:
-	var walk_mat := _quad_mat(Color(0.62, 0.61, 0.58))
+	var walk_mat := _quad_mat(Color(0.68, 0.66, 0.62))
+	var curb_mat := _quad_mat(Color(0.38, 0.37, 0.35))
 	var length := (rect.size.x if horizontal else rect.size.y) * GameConfig.TILE_SIZE
 	var half_w := (rect.size.y if horizontal else rect.size.x) * 0.5 * GameConfig.TILE_SIZE
 	var offset := half_w + 0.16
@@ -460,7 +476,7 @@ func _add_sidewalks(rect: Rect2i, horizontal: bool, parent: Node3D) -> void:
 		var walk := MeshInstance3D.new()
 		walk.name = "Sidewalk"
 		var plane := PlaneMesh.new()
-		plane.size = Vector2(length, 0.3) if horizontal else Vector2(0.3, length)
+		plane.size = Vector2(length, 0.32) if horizontal else Vector2(0.32, length)
 		walk.mesh = plane
 		walk.material_override = walk_mat
 		if horizontal:
@@ -468,6 +484,17 @@ func _add_sidewalks(rect: Rect2i, horizontal: bool, parent: Node3D) -> void:
 		else:
 			walk.position = Vector3(cx + side * offset, 0.034, cz)
 		parent.add_child(walk)
+		var curb := MeshInstance3D.new()
+		var curb_plane := PlaneMesh.new()
+		curb_plane.size = Vector2(length, 0.07) if horizontal else Vector2(0.07, length)
+		curb.mesh = curb_plane
+		curb.material_override = curb_mat
+		var curb_off := offset - 0.16
+		if horizontal:
+			curb.position = Vector3(cx, 0.037, cz + side * curb_off)
+		else:
+			curb.position = Vector3(cx + side * curb_off, 0.037, cz)
+		parent.add_child(curb)
 
 ## Street names painted flat on the asphalt, repeated along long roads.
 func _add_road_labels(rect: Rect2i, horizontal: bool, road_name: String, label_alongs: Array[float], parent: Node3D) -> void:
@@ -476,8 +503,9 @@ func _add_road_labels(rect: Rect2i, horizontal: bool, road_name: String, label_a
 		lbl.text = road_name.to_upper()
 		lbl.font_size = 64
 		lbl.pixel_size = 0.01
-		lbl.modulate = Color(0.95, 0.95, 0.9, 0.9)
-		lbl.outline_size = 6
+		lbl.modulate = Color(0.98, 0.98, 0.94, 0.95)
+		lbl.outline_size = 10
+		lbl.outline_modulate = Color(0.05, 0.05, 0.06, 0.9)
 		# Lie flat on the road, text running along the road's axis.
 		lbl.rotation_degrees = Vector3(-90, 0, 0) if horizontal else Vector3(-90, 90, 0)
 		var along := (rect.position.x if horizontal else rect.position.y) + la
@@ -572,7 +600,7 @@ func _build_landmarks() -> void:
 	lake_mesh.bottom_radius = lake_mesh.top_radius
 	lake_mesh.height = 0.02
 	lake.mesh = lake_mesh
-	lake.material_override = _quad_mat(Color(0.16, 0.36, 0.55))
+	lake.material_override = _water_material(3.5)
 	lake.position = lake_wp
 	root.add_child(lake)
 	var trail := MeshInstance3D.new()
@@ -595,7 +623,7 @@ func _build_landmarks() -> void:
 	_spawn_world_object("terminal", Vector3(term_wp.x, 0, term_wp.z), _buildings_root)
 	var fedex_wp := GameConfig.tile_to_world(Vector2(MemphisLayout.FEDEX_HUB))
 	_spawn_world_object("fedex", Vector3(fedex_wp.x, 0, fedex_wp.z), _buildings_root)
-	_add_labeled_glow_pad(MemphisLayout.FEDEX_DROP_PAD, Color(0.55, 0.3, 0.85, 0.7), root, 1.15, "CARGO DROP")
+	_add_fedex_drop_pad(root)
 	# Runway centerline dashes.
 	for i in 6:
 		var dash := MeshInstance3D.new()
@@ -776,8 +804,9 @@ func _add_landmark_label(text: String, tile: Vector2, parent: Node3D) -> void:
 	lbl.text = text
 	lbl.font_size = 56
 	lbl.pixel_size = 0.011
-	lbl.modulate = Color(1.0, 0.97, 0.85, 0.95)
-	lbl.outline_size = 8
+	lbl.modulate = Color(1.0, 0.98, 0.9, 0.98)
+	lbl.outline_size = 14
+	lbl.outline_modulate = Color(0.02, 0.03, 0.05, 0.95)
 	lbl.rotation_degrees = Vector3(-90, 0, 0)
 	lbl.position = Vector3(tile.x * GameConfig.TILE_SIZE, 0.07, tile.y * GameConfig.TILE_SIZE)
 	parent.add_child(lbl)
@@ -807,10 +836,11 @@ func _build_landfill() -> void:
 		(rect.position.y + rect.size.y * 0.5) * GameConfig.TILE_SIZE
 	)
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.34, 0.29, 0.19)
-	mat.roughness = 1.0
+	mat.albedo_color = Color(0.38, 0.30, 0.18)
+	mat.roughness = 0.95
 	tint.material_override = mat
 	add_child(tint)
+	_add_landmark_label("THE DUMP", Vector2(float(rect.position.x) + float(rect.size.x) * 0.5, float(rect.position.y) + float(rect.size.y) - 0.2), self)
 	for tile in GameConfig.trash_pile_tiles():
 		var wp := GameConfig.tile_to_world(tile)
 		_spawn_world_object("trash", Vector3(wp.x, 0, wp.z), _objects_root)
@@ -842,7 +872,7 @@ func _object_cfg(key: String) -> Dictionary:
 		"kroger":
 			return {"kind": "building", "form_key": "", "visual": "bigbox", "radius": 1.2, "display_name": "Kroger", "tint": Color(0.12, 0.3, 0.62)}
 		"fedex":
-			return {"kind": "building", "form_key": "", "visual": "bigbox", "radius": 1.2, "display_name": "FedEx Hub", "tint": Color(0.3, 0.12, 0.5)}
+			return {"kind": "building", "form_key": "", "visual": "fedex", "radius": 1.4, "display_name": "FedEx Hub", "tint": Color(0.3, 0.12, 0.5)}
 		"terminal":
 			return {"kind": "building", "form_key": "", "visual": "bigbox", "radius": 1.2, "display_name": "Airport Terminal", "tint": Color(0.35, 0.4, 0.45)}
 		"altima":
@@ -884,6 +914,85 @@ func _object_cfg(key: String) -> Dictionary:
 		_:
 			return {"kind": "prop", "form_key": "", "visual": "trash", "radius": 0.4, "display_name": "Trash Pile"}
 
+func _mat_lit(color: Color, rough := 0.7, metal := 0.0) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.roughness = rough
+	mat.metallic = metal
+	return mat
+
+
+func _water_material(uv_scale: float) -> ShaderMaterial:
+	var sh := Shader.new()
+	sh.code = """shader_type spatial;
+render_mode unshaded, specular_disabled;
+uniform vec4 deep_color : source_color = vec4(0.03, 0.16, 0.24, 1.0);
+uniform vec4 shallow_color : source_color = vec4(0.10, 0.40, 0.46, 1.0);
+uniform float scale = 8.0;
+void fragment() {
+	vec2 uv = UV * scale;
+	float t = TIME * 0.22;
+	float w = 0.5 + 0.5 * sin(uv.x * 12.0 + t) * 0.65 + 0.5 * sin(uv.y * 9.5 - t * 1.2) * 0.35;
+	float shimmer = 0.5 + 0.5 * sin(uv.x * 34.0 + uv.y * 22.0 + t * 2.8);
+	vec3 col = mix(deep_color.rgb, shallow_color.rgb, clamp(w, 0.0, 1.0) * 0.55);
+	col += vec3(0.18, 0.32, 0.34) * shimmer * 0.16;
+	ALBEDO = col;
+	EMISSION = col * (0.16 + shimmer * 0.22);
+}
+"""
+	var mat := ShaderMaterial.new()
+	mat.shader = sh
+	mat.set_shader_parameter("scale", uv_scale)
+	return mat
+
+
+func _add_fedex_drop_pad(parent: Node3D) -> void:
+	var tile := MemphisLayout.FEDEX_DROP_PAD
+	var wp := GameConfig.tile_to_world(Vector2(tile))
+	var disc := MeshInstance3D.new()
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 1.2
+	cyl.bottom_radius = 1.2
+	cyl.height = 0.05
+	disc.mesh = cyl
+	var disc_mat := StandardMaterial3D.new()
+	disc_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	disc_mat.albedo_color = Color(0.42, 0.16, 0.7, 0.88)
+	disc_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	disc_mat.emission_enabled = true
+	disc_mat.emission = Color(0.55, 0.25, 0.9)
+	disc_mat.emission_energy_multiplier = 1.2
+	disc.material_override = disc_mat
+	disc.position = Vector3(wp.x, 0.04, wp.z)
+	parent.add_child(disc)
+	var halo := MeshInstance3D.new()
+	var torus := TorusMesh.new()
+	torus.inner_radius = 1.15
+	torus.outer_radius = 1.45
+	halo.mesh = torus
+	var halo_mat := StandardMaterial3D.new()
+	halo_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	halo_mat.albedo_color = Color(1.0, 0.5, 0.12, 0.7)
+	halo_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	halo_mat.emission_enabled = true
+	halo_mat.emission = Color(1.0, 0.55, 0.15)
+	halo_mat.emission_energy_multiplier = 1.4
+	halo.material_override = halo_mat
+	halo.position = Vector3(wp.x, 0.06, wp.z)
+	halo.scale = Vector3(1, 0.08, 1)
+	parent.add_child(halo)
+	var lab := Label3D.new()
+	lab.text = "CARGO DROP"
+	lab.font_size = 52
+	lab.modulate = Color(1.0, 0.86, 0.45)
+	lab.outline_size = 14
+	lab.outline_modulate = Color(0.08, 0.02, 0.12, 1.0)
+	lab.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	lab.no_depth_test = true
+	lab.position = Vector3(wp.x, 1.4, wp.z)
+	parent.add_child(lab)
+
+
 func _add_glow_pad(tile: Vector2i, color: Color, parent: Node3D, radius: float = 1.6) -> void:
 	_add_labeled_glow_pad(tile, color, parent, radius, "")
 
@@ -910,12 +1019,13 @@ func _add_labeled_glow_pad(tile: Vector2i, color: Color, parent: Node3D, radius:
 		return
 	var lab := Label3D.new()
 	lab.text = caption
-	lab.font_size = 36
-	lab.modulate = Color(0.9, 0.8, 1.0)
-	lab.outline_size = 6
+	lab.font_size = 44
+	lab.modulate = Color(0.95, 0.98, 1.0)
+	lab.outline_size = 12
+	lab.outline_modulate = Color(0.05, 0.02, 0.1, 0.95)
 	lab.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	lab.no_depth_test = true
-	lab.position = Vector3(wp.x, 1.15, wp.z)
+	lab.position = Vector3(wp.x, 1.25, wp.z)
 	parent.add_child(lab)
 
 
@@ -1996,6 +2106,55 @@ func _flat_blob(mesh: Mesh, mat: StandardMaterial3D, pos: Vector3) -> MeshInstan
 	return mi
 
 ## Quick green sparkle when two money piles combine into the next tier.
+func spawn_loot_pickup_fx(world_pos: Vector3, type_key: String = "") -> void:
+	var origin := world_pos + Vector3(0, 0.7, 0)
+	var pop := Label3D.new()
+	var pretty := "PICKED UP"
+	match type_key:
+		"cargo_crate":
+			pretty = "+CARGO"
+		"money_bag":
+			pretty = "+BAG"
+		"vault":
+			pretty = "+VAULT"
+		"money_stack":
+			pretty = "+STACK"
+	pop.text = pretty
+	pop.font_size = 48
+	pop.modulate = Color(1.0, 0.95, 0.55)
+	pop.outline_size = 10
+	pop.outline_modulate = Color(0.05, 0.04, 0.0, 1.0)
+	pop.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	pop.no_depth_test = true
+	pop.position = origin
+	add_child(pop)
+	var flash := MeshInstance3D.new()
+	var sph := SphereMesh.new()
+	sph.radius = 0.18
+	sph.height = 0.36
+	flash.mesh = sph
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color(1.0, 0.85, 0.3, 0.8)
+	mat.emission_enabled = true
+	mat.emission = Color(1.0, 0.8, 0.25)
+	mat.emission_energy_multiplier = 3.0
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	flash.material_override = mat
+	flash.position = origin
+	add_child(flash)
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(pop, "position:y", origin.y + 1.1, 0.55)
+	tw.tween_property(pop, "modulate:a", 0.0, 0.55)
+	tw.tween_property(flash, "scale", Vector3.ONE * 2.0, 0.35)
+	tw.tween_property(mat, "albedo_color:a", 0.0, 0.4)
+	tw.chain().tween_callback(func():
+		pop.queue_free()
+		flash.queue_free()
+	)
+
+
 func spawn_money_combine_fx(world_pos: Vector3) -> void:
 	var origin := world_pos + Vector3(0, 0.55, 0)
 	var burst := MeshInstance3D.new()

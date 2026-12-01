@@ -309,17 +309,16 @@ func expire_stale_crates() -> void:
 			continue
 		if str(obj.type_key) != RunDefs.TYPE_CARGO_CRATE:
 			continue
-		if str(obj.state) != "idle":
+		if not obj.is_idle_on_ground():
 			continue
 		var spawned := _crate_spawn_unix(obj)
 		if spawned <= 0:
 			continue
 		if now - float(spawned) >= RunDefs.CARGO_EXPIRE_SEC:
 			var id := str(obj.object_id)
-			if id.is_empty():
-				continue
 			obj.consume()
-			NetworkService.delete_world_object(id)
+			if not id.is_empty():
+				NetworkService.delete_world_object(id)
 
 
 func current_goal_text() -> String:
@@ -521,7 +520,7 @@ func _idle_crate_count() -> int:
 	for obj in GameState.world_objects:
 		if not is_instance_valid(obj) or obj.consumed:
 			continue
-		if str(obj.type_key) == RunDefs.TYPE_CARGO_CRATE and str(obj.state) == "idle":
+		if str(obj.type_key) == RunDefs.TYPE_CARGO_CRATE and obj.is_idle_on_ground():
 			n += 1
 	return n
 
