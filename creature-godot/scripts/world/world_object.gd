@@ -53,6 +53,10 @@ func apply_row(row: Dictionary) -> void:
 		else:
 			set_money_owner(v if typeof(v) == TYPE_STRING else "")
 	carried_by = str(row.get("possessed_by", "")) if str(row.get("state", "")) == "carried" else ""
+	if type_key == "atm":
+		_apply_atm_screen()
+	if kind == "building":
+		_set_claim_accent(not safe_owner.is_empty())
 
 ## owner_name for houses is "home:x,y", "safe:NAME", or "home:x,y|safe:NAME".
 static func parse_safe_owner(owner_string: String) -> String:
@@ -127,6 +131,7 @@ func apply_house_state() -> void:
 		_build_visual()
 	if is_big:
 		_apply_window_glow()
+	_set_claim_accent(not safe_owner.is_empty())
 	if seen and robbed_unix > prev_robbed and not robbed_by.is_empty():
 		var pc: Node = GameState.player_creature
 		var me: String = pc.creature_name if pc != null and is_instance_valid(pc) else ""
@@ -155,6 +160,7 @@ func _apply_window_glow() -> void:
 func set_safe_owner(name: String) -> void:
 	safe_owner = name.strip_edges()
 	_refresh_owner_label()
+	_set_claim_accent(not safe_owner.is_empty())
 
 func _ready() -> void:
 	_build_visual()
@@ -171,6 +177,8 @@ func _build_visual() -> void:
 	_owner_label = null
 	add_child(ObjectMesh.build(visual, _tint))
 	_refresh_owner_label()
+	if type_key == "atm":
+		_apply_atm_screen()
 
 func set_spawn_position(pos: Vector3) -> void:
 	position = pos
@@ -194,12 +202,40 @@ func set_money_owner(name: String) -> void:
 	owner_name = name.strip_edges()
 	_refresh_owner_label()
 
+func _is_system_owner_tag(name: String) -> bool:
+	var n := name.strip_edges()
+	if n.is_empty():
+		return true
+	# System tags (never show as a player name on a 3D label).
+	for prefix in ["cargo:", "reseed:", "safe:", "home:", "vaults:", "robbed:"]:
+		if n.begins_with(prefix) or n.contains("|" + prefix) or n.contains(prefix):
+			# cargo:/reseed: are always system. safe:/home: etc. appear in house
+			# owner strings and are parsed separately.
+			if prefix in ["cargo:", "reseed:"]:
+				return true
+	if n == "big":
+		return true
+	return false
+
+
+func _player_owner_display(name: String) -> String:
+	# Never leak pipe-delimited metadata into a label.
+	if _is_system_owner_tag(name):
+		return ""
+	if "|" in name or ":" in name:
+		return ""
+	return name.strip_edges()
+
+
 func _refresh_owner_label() -> void:
 	var is_safe_house := not safe_owner.is_empty()
-	var is_owned_money := tier >= FormDefs.TIER_BAG and not owner_name.is_empty()
-	if not is_safe_house and not is_owned_money:
+	var is_crate := type_key == "cargo_crate" or type_key == RunDefs.TYPE_CARGO_CRATE
+	var player_owner := _player_owner_display(owner_name)
+	var is_owned_money := (not is_crate) and tier >= FormDefs.TIER_BAG and not player_owner.is_empty()
+	if not is_safe_house and not is_owned_money and not is_crate:
 		if _owner_label and is_instance_valid(_owner_label):
 			_owner_label.visible = false
+		_set_claim_accent(false)
 		return
 	if _owner_label == null or not is_instance_valid(_owner_label):
 		_owner_label = Label3D.new()
@@ -211,17 +247,57 @@ func _refresh_owner_label() -> void:
 		_owner_label.position = Vector3(0, 0.95, 0)
 		_owner_label.modulate = Color(0.95, 0.98, 1.0)
 		add_child(_owner_label)
+	if is_crate:
+		_owner_label.text = "Cargo Crate (+5)"
+		_owner_label.position = Vector3(0, 0.95, 0)
+		_owner_label.modulate = Color(1.0, 0.86, 0.4)
+		_owner_label.visible = not consumed
+		return
 	if is_safe_house:
 		_owner_label.text = "%s's Big House" % safe_owner if is_big else "%s's Safe House" % safe_owner
 		_owner_label.position = Vector3(0, 2.6 if is_big else 1.9, 0)
 		_owner_label.modulate = Color(0.7, 1.0, 0.82)
+		_set_claim_accent(true)
 	else:
 		var thing := "Money Bag" if tier == FormDefs.TIER_BAG else "Vault"
-		if type_key == "cargo_crate":
-			thing = "Cargo Crate"
-		_owner_label.text = "%s's %s" % [owner_name, thing]
+		_owner_label.text = "%s's %s" % [player_owner, thing]
 		_owner_label.modulate = Color(0.95, 0.98, 1.0)
+		_set_claim_accent(false)
 	_owner_label.visible = not consumed
+
+
+func _set_claim_accent(on: bool) -> void:
+	var lamp := find_child("ClaimLamp", true, false)
+	if lamp:
+		lamp.visible = on
+
+
+func is_atm_cooling() -> bool:
+	if not owner_name.begins_with("reseed:"):
+		return false
+	var rest := owner_name.substr(7)
+	var due := int(rest.get_slice(":", 0)) if rest.contains(":") else int(rest)
+	return due > int(Time.get_unix_time_from_system())
+
+
+func _apply_atm_screen() -> void:
+	var screen := find_child("AtmScreen", true, false) as MeshInstance3D
+	if screen == null:
+		return
+	var mat := StandardMaterial3D.new()
+	mat.roughness = 0.25
+	if is_atm_cooling() or consumed:
+		mat.albedo_color = Color(0.55, 0.35, 0.08)
+		mat.emission_enabled = true
+		mat.emission = Color(0.7, 0.4, 0.08)
+		mat.emission_energy_multiplier = 0.35
+	else:
+		mat.albedo_color = Color(0.15, 0.9, 0.45)
+		mat.emission_enabled = true
+		mat.emission = Color(0.15, 1.0, 0.45)
+		mat.emission_energy_multiplier = 1.4
+	screen.material_override = mat
+
 
 func consume() -> void:
 	consumed = true

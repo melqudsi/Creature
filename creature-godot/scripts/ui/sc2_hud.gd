@@ -17,7 +17,7 @@ extends Control
 @onready var move_hint: Label = $MoveHint
 @onready var top_bar: Panel = $TopBar
 
-const HELP_TEXT := "You crash landed on Earth. Place called Memphis. Lucky you.\nTap to move around and explore the area.\nShape shift into stuff by getting close to them.\nDon't forget to collect Money Stacks and combine them.\nGood luck, have fun, and don't die"
+const HELP_TEXT := "You crash-landed in Memphis. Welcome to Earth.\n\nMove: tap or click the ground. Pinch or scroll to zoom.\nThe Dump (where you spawn) has cash on the ground — pick it up.\nHaul money to the glowing Pyramid pad downtown and deposit it to power the Beacon.\n\nStages 1–5 unlock new forms (cars, smoker, truck, bus, The Pyramid).\nClaim a house as a safe respawn. Park a smoker by houses to cook BBQ.\nRam an ATM with a car for a burst of bags. Become things by standing close and holding Become.\n\nGood luck, have fun, and don't die."
 const HELP_GOLD := Color(1.0, 0.76, 0.16)
 
 var _last_region := ""

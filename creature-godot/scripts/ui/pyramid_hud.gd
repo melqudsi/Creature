@@ -56,6 +56,10 @@ func _process(_delta: float) -> void:
 	if not visible:
 		return
 	_refresh_overdrive()
+	if _goal and RunManager.is_available() and not RunManager.is_blastoff():
+		var obj_txt := RunManager.current_objective_text()
+		if not obj_txt.is_empty() and _goal.text != obj_txt:
+			_goal.text = obj_txt
 
 
 func consumes_pointer_at(screen_pos: Vector2) -> bool:
@@ -97,15 +101,17 @@ func _refresh() -> void:
 		var suffix := "  (local)" if RunManager.local_mode else ""
 		_label.text = "Beacon Charge  %d / %d    %s%s" % [RunManager.charge, RunDefs.CHARGE_CAP, stage_txt, suffix]
 	if _goal:
-		var next := RunDefs.next_threshold(RunManager.charge)
-		if RunManager.is_blastoff():
-			_goal.text = "The mothership is here. Start a new run when you're ready."
-		elif next >= RunDefs.CHARGE_CAP:
-			_goal.text = "Next unlock at 1000 — Blastoff"
+		var obj_txt := RunManager.current_objective_text()
+		if not obj_txt.is_empty():
+			_goal.text = obj_txt
 		else:
-			_goal.text = "Next unlock at %d — Stage %d %s" % [
-				next, mini(RunManager.stage + 1, 5), RunDefs.stage_name(mini(RunManager.stage + 1, 5))
-			]
+			var next := RunDefs.next_threshold(RunManager.charge)
+			if next >= RunDefs.CHARGE_CAP:
+				_goal.text = "Next unlock at 1000 — Blastoff"
+			else:
+				_goal.text = "Next unlock at %d — Stage %d %s" % [
+					next, mini(RunManager.stage + 1, 5), RunDefs.stage_name(mini(RunManager.stage + 1, 5))
+				]
 	if RunManager.is_blastoff() and _recap and not _recap.visible:
 		_show_recap()
 	_refresh_overdrive()

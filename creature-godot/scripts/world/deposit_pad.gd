@@ -22,6 +22,8 @@ func _ready() -> void:
 	_build_beacon()
 	RunManager.run_updated.connect(_on_run_updated)
 	RunManager.charge_changed.connect(_on_charge_changed)
+	if RunManager.has_signal("run_reset"):
+		RunManager.run_reset.connect(_on_run_reset)
 	_apply_charge(RunManager.charge if RunManager.is_available() else 0)
 	GameState.deposit_burst_requested.connect(_on_deposit_burst)
 
@@ -153,14 +155,20 @@ func _on_charge_changed(charge: int, _prev: int) -> void:
 	_apply_charge(charge)
 
 
-func _apply_charge(charge: int) -> void:
+func _on_run_reset(_row: Dictionary) -> void:
+	_apply_charge(RunManager.charge)
+
+
+func _apply_charge(_charge: int = 0) -> void:
 	if _label == null:
 		return
+	# Must always assign the text: after Start New Run, charge is 0 and
+	# is_blastoff() is false, so a "elif charge > 0" guard used to leave
+	# the leftover "BLASTOFF" label up until the game was restarted.
 	if RunManager.is_blastoff():
 		_label.text = "BLASTOFF"
-	elif charge > 0:
+	else:
 		_label.text = "DEPOSIT CASH"
-	_beacon_energy()
 
 
 var _stage_rings: Array[MeshInstance3D] = []

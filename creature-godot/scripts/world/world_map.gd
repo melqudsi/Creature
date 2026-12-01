@@ -45,6 +45,7 @@ var _scenery_trees: Dictionary = {}   # Vector2i -> WorldObject
 var _tree_homes_done: Dictionary = {} # row id -> true
 var _pyramid_obj: WorldObject = null
 var _abductions_seen: Dictionary = {}
+var _live_abduction_fx: Array[Node3D] = []
 ## Explosion sync rows already played (transient world_objects type "explosion").
 var _explosions_seen: Dictionary = {}
 ## Chain-reaction guard for the current blast wave (object/creature keys).
@@ -130,6 +131,8 @@ func _ready() -> void:
 	GameState.vehicle_wreck_requested.connect(spawn_vehicle_wreck)
 	if click_marker:
 		click_marker.visible = false
+	if RunManager.has_signal("run_reset"):
+		RunManager.run_reset.connect(_on_run_reset)
 
 func _resolve_child_roots() -> void:
 	ground = get_node_or_null("Ground") as MeshInstance3D
@@ -573,6 +576,7 @@ func _build_buildings() -> void:
 	pad.name = "DepositPad"
 	pad.set_script(load("res://scripts/world/deposit_pad.gd"))
 	add_child(pad)
+	_build_downtown_lamps()
 
 # ---------------------------------------------------------------------------
 # Landmarks (Slice 6): U of M, Shelby Farms, the Zoo, Airport + FedEx, Krogers,
@@ -791,13 +795,28 @@ func _build_zoo_entrance(parent: Node3D) -> void:
 	# Sign centered on the horizontal entrance beam above the opening.
 	var sign := Label3D.new()
 	sign.text = "MEMPHIS ZOO"
-	sign.font_size = 24
-	sign.pixel_size = 0.006
-	sign.modulate = Color(0.12, 0.32, 0.68)
+	sign.font_size = 48
+	sign.pixel_size = 0.007
+	sign.modulate = Color(1.0, 0.82, 0.18)
+	sign.outline_size = 12
+	sign.outline_modulate = Color(0.08, 0.18, 0.32, 1)
 	sign.rotation_degrees = Vector3(0, 0, 0)
 	# Vertically center on the front beam face and keep slightly proud of it.
-	sign.position = Vector3(gate.x, PYLON_H + 0.02, pz + 0.26)
+	sign.position = Vector3(gate.x, PYLON_H + 0.05, pz + 0.28)
 	parent.add_child(sign)
+	# Painted lintel band so the entrance reads as a colorful arch from afar.
+	var paint := MeshInstance3D.new()
+	var pm := BoxMesh.new()
+	pm.size = Vector3(2.12, 0.12, 0.08)
+	paint.mesh = pm
+	var pmat := StandardMaterial3D.new()
+	pmat.albedo_color = Color(0.12, 0.42, 0.7)
+	pmat.emission_enabled = true
+	pmat.emission = Color(0.15, 0.4, 0.75)
+	pmat.emission_energy_multiplier = 0.35
+	paint.material_override = pmat
+	paint.position = Vector3(gate.x, PYLON_H + 0.22, pz + 0.22)
+	parent.add_child(paint)
 
 func _add_landmark_label(text: String, tile: Vector2, parent: Node3D) -> void:
 	var lbl := Label3D.new()
@@ -841,9 +860,72 @@ func _build_landfill() -> void:
 	tint.material_override = mat
 	add_child(tint)
 	_add_landmark_label("THE DUMP", Vector2(float(rect.position.x) + float(rect.size.x) * 0.5, float(rect.position.y) + float(rect.size.y) - 0.2), self)
+	_build_dump_gate_and_scrap(rect)
 	for tile in GameConfig.trash_pile_tiles():
 		var wp := GameConfig.tile_to_world(tile)
 		_spawn_world_object("trash", Vector3(wp.x, 0, wp.z), _objects_root)
+	# Guaranteed starter cash in the yard so a brand-new player can immediately
+	# see something to grab (regional money top-up is delayed and city-wide).
+	for tile in [Vector2(22, 99), Vector2(24, 100), Vector2(21, 102)]:
+		var wp := GameConfig.tile_to_world(tile)
+		_spawn_world_object("money_stack", Vector3(wp.x, 0, wp.z), _objects_root)
+
+func _build_dump_gate_and_scrap(rect: Rect2i) -> void:
+	# Decorative gate + scrap only (not pickupable world objects).
+	var rust := StandardMaterial3D.new()
+	rust.albedo_color = Color(0.42, 0.28, 0.16)
+	rust.roughness = 0.95
+	var steel := StandardMaterial3D.new()
+	steel.albedo_color = Color(0.28, 0.3, 0.32)
+	steel.roughness = 0.8
+	var cx := (float(rect.position.x) + float(rect.size.x) * 0.5) * GameConfig.TILE_SIZE
+	var north_z := float(rect.position.y) * GameConfig.TILE_SIZE
+	for side in [-1.0, 1.0]:
+		var post := MeshInstance3D.new()
+		var box := BoxMesh.new()
+		box.size = Vector3(0.16, 1.5, 0.16)
+		post.mesh = box
+		post.material_override = rust
+		post.position = Vector3(cx + side * 1.6, 0.75, north_z)
+		add_child(post)
+	var beam := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(3.4, 0.14, 0.16)
+	beam.mesh = bm
+	beam.material_override = rust
+	beam.position = Vector3(cx, 1.45, north_z)
+	add_child(beam)
+	var sign := Label3D.new()
+	sign.text = "THE DUMP"
+	sign.font_size = 42
+	sign.modulate = Color(0.95, 0.85, 0.35)
+	sign.outline_size = 10
+	sign.outline_modulate = Color(0.12, 0.06, 0.02, 1)
+	sign.position = Vector3(cx, 1.7, north_z + 0.12)
+	add_child(sign)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 19013
+	for i in 10:
+		var pile := MeshInstance3D.new()
+		var use_barrel := (i % 3) == 0
+		if use_barrel:
+			var cyl := CylinderMesh.new()
+			cyl.top_radius = 0.16
+			cyl.bottom_radius = 0.16
+			cyl.height = 0.32
+			pile.mesh = cyl
+			pile.material_override = steel
+		else:
+			var scrap := BoxMesh.new()
+			scrap.size = Vector3(rng.randf_range(0.25, 0.55), rng.randf_range(0.12, 0.28), rng.randf_range(0.2, 0.45))
+			pile.mesh = scrap
+			pile.material_override = rust
+		var tx := (float(rect.position.x) + rng.randf() * float(rect.size.x)) * GameConfig.TILE_SIZE
+		var tz := (float(rect.position.y) + rng.randf() * float(rect.size.y)) * GameConfig.TILE_SIZE
+		pile.position = Vector3(tx, 0.12, tz)
+		pile.rotation.y = rng.randf() * TAU
+		add_child(pile)
+
 
 ## Per-object configuration. `kind` drives the kill matrix; `form_key` (when set)
 ## makes the object shapeshiftable; `visual` picks the ObjectMesh.
@@ -870,7 +952,7 @@ func _object_cfg(key: String) -> Dictionary:
 		"pyramid":
 			return {"kind": "building", "form_key": FormDefs.PYRAMID, "visual": "pyramid", "radius": 2.2, "display_name": "The Pyramid"}
 		"kroger":
-			return {"kind": "building", "form_key": "", "visual": "bigbox", "radius": 1.2, "display_name": "Kroger", "tint": Color(0.12, 0.3, 0.62)}
+			return {"kind": "building", "form_key": "", "visual": "kroger", "radius": 1.2, "display_name": "Kroger", "tint": Color(0.12, 0.3, 0.62)}
 		"fedex":
 			return {"kind": "building", "form_key": "", "visual": "fedex", "radius": 1.4, "display_name": "FedEx Hub", "tint": Color(0.3, 0.12, 0.5)}
 		"terminal":
@@ -1328,6 +1410,51 @@ const ABDUCTION_FX_SEC := 8.0
 
 ## Caster-side entry: play the FX locally right away and remember the row id so
 ## the next poll doesn't replay it.
+func _build_downtown_lamps() -> void:
+	# A handful of warm streetlamps around the Pyramid / downtown — emission
+	# only, no extra OmniLights (keeps the WebGL/Forward+ budget light).
+	var tiles: Array[Vector2] = [
+		Vector2(25, 27), Vector2(29, 27), Vector2(24, 22), Vector2(30, 22),
+		Vector2(22, 25), Vector2(32, 25), Vector2(27, 20), Vector2(21, 29),
+	]
+	var pole_mat := StandardMaterial3D.new()
+	pole_mat.albedo_color = Color(0.16, 0.16, 0.18)
+	pole_mat.roughness = 0.7
+	var bulb_mat := StandardMaterial3D.new()
+	bulb_mat.albedo_color = Color(1.0, 0.88, 0.55)
+	bulb_mat.emission_enabled = true
+	bulb_mat.emission = Color(1.0, 0.85, 0.45)
+	bulb_mat.emission_energy_multiplier = 1.8
+	for tile in tiles:
+		var wp := GameConfig.tile_to_world(tile)
+		var lamp := Node3D.new()
+		lamp.position = Vector3(wp.x, 0, wp.z)
+		var pole := MeshInstance3D.new()
+		var box := BoxMesh.new()
+		box.size = Vector3(0.07, 1.7, 0.07)
+		pole.mesh = box
+		pole.material_override = pole_mat
+		pole.position = Vector3(0, 0.85, 0)
+		lamp.add_child(pole)
+		var bulb := MeshInstance3D.new()
+		var sph := SphereMesh.new()
+		sph.radius = 0.09
+		sph.height = 0.16
+		bulb.mesh = sph
+		bulb.material_override = bulb_mat
+		bulb.position = Vector3(0, 1.78, 0)
+		lamp.add_child(bulb)
+		add_child(lamp)
+
+
+func _on_run_reset(_row: Dictionary) -> void:
+	# Mid-flight Blastoff / abduction FX must not linger into the new run.
+	for fx in _live_abduction_fx:
+		if fx != null and is_instance_valid(fx):
+			fx.queue_free()
+	_live_abduction_fx.clear()
+
+
 func play_blastoff_fx() -> void:
 	var wpos := GameConfig.tile_to_world(Vector2(MemphisLayout.PYRAMID_TILE))
 	_spawn_abduction_fx(wpos, 2.0)
@@ -1377,6 +1504,7 @@ func _spawn_abduction_fx(world_pos: Vector3, scale_mul: float = 1.0) -> void:
 	root.position = Vector3(world_pos.x, 0, world_pos.z)
 	root.scale = Vector3(scale_mul, scale_mul, scale_mul)
 	add_child(root)
+	_live_abduction_fx.append(root)
 	var beam_mat := StandardMaterial3D.new()
 	beam_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	beam_mat.albedo_color = Color(0.5, 1.0, 0.7, 0.45)
@@ -1425,7 +1553,11 @@ func _spawn_abduction_fx(world_pos: Vector3, scale_mul: float = 1.0) -> void:
 	tw.tween_interval(ABDUCTION_FX_SEC - 2.1)
 	tw.tween_property(beam, "scale", Vector3(0.05, 1.0, 0.05), 0.4).set_ease(Tween.EASE_IN)
 	tw.tween_property(ship, "position:y", 30.0, 0.6).set_ease(Tween.EASE_IN)
-	tw.tween_callback(root.queue_free)
+	tw.tween_callback(func() -> void:
+		_live_abduction_fx.erase(root)
+		if is_instance_valid(root):
+			root.queue_free()
+	)
 
 func register_smoke_cloud(id: String, world_pos: Vector3, duration: float) -> void:
 	var key := id if not id.is_empty() else "local_%d" % Time.get_ticks_msec()

@@ -134,7 +134,11 @@ func apply_server_row(row: Dictionary) -> void:
 	_ingest(row)
 	available = true
 	probed = true
-	if had_row and run_number > prev_run:
+	var new_run := had_row and (
+		run_number > prev_run
+		or (prev_status == "blastoff" and status != "blastoff")
+	)
+	if new_run:
 		_seen_stunts.clear()
 		for key in stunts_done:
 			_seen_stunts[str(key)] = true
@@ -244,9 +248,7 @@ func request_reset() -> Dictionary:
 	_last_blastoff_at = ""
 	_local_overdrive_end_msec = 0
 	_overdrive_cd_until = 0
-	apply_server_row(row)
-	# apply_server_row already runs cleanup when run_number bumps; if this
-	# is the first snapshot, still clean locally.
+	await apply_server_row(row)
 	return {"ok": true, "row": row}
 
 
@@ -319,6 +321,41 @@ func expire_stale_crates() -> void:
 			obj.consume()
 			if not id.is_empty():
 				NetworkService.delete_world_object(id)
+
+
+func current_objective_text(player: Node = null) -> String:
+	if not available:
+		return ""
+	if is_blastoff():
+		return "Blastoff! Tap Start New Run when you're ready."
+	var c = player if player != null else GameState.player_creature
+	var carrying := 0
+	var near_pad := false
+	var tiles := -1
+	if c and is_instance_valid(c):
+		if c.has_method("_deposit_charge"):
+			carrying = int(c._deposit_charge())
+		if c.has_method("_standing_on_deposit_pad"):
+			near_pad = c._standing_on_deposit_pad()
+		if c.has_method("pyramid_haul_tiles"):
+			tiles = int(c.pyramid_haul_tiles())
+	if carrying > 0:
+		if near_pad or (c and c.has_method("can_deposit_now") and c.can_deposit_now()):
+			return "Step onto the glowing pad to deposit  +%d charge" % (carrying * deposit_multiplier())
+		if tiles >= 0:
+			return "Haul your cash to the Pyramid  ·  %d tiles" % tiles
+		return "Haul your cash to the Pyramid drop-off pad"
+	match stage:
+		1:
+			return "Grab cash at The Dump & haul it to the Pyramid"
+		2:
+			return "Park a smoker by houses to cook BBQ, or smash an ATM"
+		3:
+			return "Haul FedEx cargo crates from the airport  (+5 each)"
+		4:
+			return "Take the city — buses, Big Houses, and bigger hauls"
+		_:
+			return "Become the Pyramid and fire Overdrive to finish the charge"
 
 
 func current_goal_text() -> String:

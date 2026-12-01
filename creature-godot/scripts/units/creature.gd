@@ -98,6 +98,7 @@ var _respawn_choice := ""
 var _smoke_cd := 0.0
 var _smoker_gen_t := 0.0
 var _smoker_hint_shown := false
+var _smoker_puff_t := 0.0
 
 ## Slice 2 money carrying (player-driven). Each entry is
 ## {"obj": WorldObject, "id": String, "tier": int}. Carried money is hidden as a
@@ -1628,21 +1629,54 @@ func _update_smoker_economy(delta: float) -> void:
 	if form_key != FormDefs.BBQ_SMOKER:
 		_smoker_gen_t = 0.0
 		_smoker_hint_shown = false
+		_smoker_puff_t = 0.0
+		_set_smoker_cooking(false)
 		return
 	if is_moving or is_asleep:
 		_smoker_gen_t = 0.0
+		_set_smoker_cooking(false)
 		return
 	if not GameConfig.is_near_building(grid_pos, GameConfig.SMOKER_NEAR_HOUSE_TILES):
 		_smoker_gen_t = 0.0
+		_set_smoker_cooking(false)
 		if not _smoker_hint_shown:
 			_smoker_hint_shown = true
 			GameState.show_toast("Park near houses to sell BBQ")
 		return
+	_set_smoker_cooking(true)
+	_smoker_puff_t += delta
+	if _smoker_puff_t >= 0.55:
+		_smoker_puff_t = 0.0
+		_spawn_smoker_puff()
 	_smoker_gen_t += delta
 	if _smoker_gen_t < RunManager.effective_smoker_interval(self):
 		return
 	_smoker_gen_t = 0.0
 	_generate_money_stack()
+
+
+func _set_smoker_cooking(cooking: bool) -> void:
+	ObjectMesh.set_smoker_cooking(self, cooking)
+
+
+func _spawn_smoker_puff() -> void:
+	var puff := MeshInstance3D.new()
+	var sph := SphereMesh.new()
+	sph.radius = 0.08
+	sph.height = 0.14
+	puff.mesh = sph
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(0.7, 0.7, 0.72, 0.55)
+	puff.material_override = mat
+	puff.position = Vector3(0, 1.05, 0.2)
+	add_child(puff)
+	var tw := puff.create_tween()
+	tw.tween_property(puff, "position:y", 2.1, 0.85).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(puff, "scale", Vector3(1.6, 1.6, 1.6), 0.85)
+	tw.parallel().tween_property(mat, "albedo_color:a", 0.0, 0.85)
+	tw.tween_callback(puff.queue_free)
 
 ## Spawn a fresh stack on a tile right beside the smoker (synced when online).
 func _generate_money_stack() -> void:

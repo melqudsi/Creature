@@ -13,9 +13,9 @@ Godot **4.7+**, Forward+. Main scene `scenes/main.tscn`. Use `class_name` + type
 | `scripts/autoload/game_state.gd` | Shared runtime state, registries (`world_objects`, creatures), signals, toasts, `free_drop_tile()` |
 | `scripts/autoload/network_service.gd` | Supabase auth/REST, polling (including `pyramid_runs`), seeds/top-ups/reset, announcements, `CreatureNet` web bridge |
 | `scripts/run/run_defs.gd` | `RunDefs`: Power the Pyramid constants, charge/stage/stunt/upgrade tables |
-| `scripts/run/run_manager.gd` | Autoload `RunManager`: run snapshot, RPCs, crate spawn, form-unlock / Overdrive helpers; local-mode fallback if `pyramid_runs` is missing |
-| `scripts/ui/pyramid_hud.gd` (+ `scenes/ui/pyramid_hud.tscn`) | Beacon Charge bar (centered under the top ? help button, y≈80), stage hint, Overdrive indicator, Blastoff recap + Start New Run |
-| `scripts/world/deposit_pad.gd` | Walkable gold/cyan drop-off pad at `DEPOSIT_PAD_TILE` (27, 27), floating "DEPOSIT CASH" label, charge-scaled Pyramid beacon beam, deposit burst FX |
+| `scripts/run/run_manager.gd` | Autoload `RunManager`: run snapshot, RPCs, crate spawn, form-unlock / Overdrive helpers; local-mode fallback if `pyramid_runs` is missing. `apply_server_row` treats a new `run_number` or a `blastoff`→`active` status change as a new run (emits `run_reset`). `current_objective_text()` drives the HUD hint. |
+| `scripts/ui/pyramid_hud.gd` (+ `scenes/ui/pyramid_hud.tscn`) | Beacon Charge bar (centered under the top ? help button, y≈80), dynamic objective via `current_objective_text()`, Overdrive indicator, Blastoff recap + Start New Run (`run_reset` hides the recap and refreshes Stage 1) |
+| `scripts/world/deposit_pad.gd` | Walkable gold/cyan drop-off pad at `DEPOSIT_PAD_TILE` (27, 27), floating label always set to `"DEPOSIT CASH"` unless `is_blastoff()` (`"BLASTOFF"`), charge-scaled Pyramid beacon beam, deposit burst FX; listens to `run_reset` so a new run never leaves a leftover Blastoff label |
 | `scripts/forms/form_defs.gd` | `FormDefs`: per-form speed/radius/kind/visual, carry rules, kill matrix, death lines |
 | `scripts/forms/object_mesh.gd` | `ObjectMesh`: procedural meshes shared by props + shapeshifted players; human rig + `animate_biped` |
 | `scripts/units/creature.gd` | Player/remote creature: movement, shapeshift, contacts/kills, carrying, specials, house actions, death |

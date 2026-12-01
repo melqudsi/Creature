@@ -59,6 +59,8 @@ static func build(visual: String, tint: Color = Color(0.6, 0.6, 0.6)) -> Node3D:
 			return _build_bigbox(tint)
 		"fedex":
 			return _build_fedex_hub()
+		"kroger":
+			return _build_kroger()
 		"tiger":
 			return _build_tiger()
 		"bear":
@@ -82,6 +84,24 @@ static func _mesh_node(mesh: Mesh, mat: StandardMaterial3D, pos: Vector3) -> Mes
 	mi.position = pos
 	return mi
 
+static func _add_vehicle_lights(root: Node3D, front_z: float, rear_z: float, y: float, spread_x: float) -> void:
+	var head := _mat(Color(1.0, 0.95, 0.7), 0.2)
+	head.emission_enabled = true
+	head.emission = Color(1.0, 0.95, 0.75)
+	head.emission_energy_multiplier = 1.3
+	var tail := _mat(Color(0.85, 0.08, 0.08), 0.3)
+	tail.emission_enabled = true
+	tail.emission = Color(0.95, 0.1, 0.08)
+	tail.emission_energy_multiplier = 1.1
+	for x in [-spread_x, spread_x]:
+		var h := BoxMesh.new()
+		h.size = Vector3(0.1, 0.06, 0.04)
+		root.add_child(_mesh_node(h, head, Vector3(x, y, front_z)))
+		var r := BoxMesh.new()
+		r.size = Vector3(0.1, 0.05, 0.04)
+		root.add_child(_mesh_node(r, tail, Vector3(x, y, rear_z)))
+
+
 static func _build_altima() -> Node3D:
 	var root := Node3D.new()
 	var body_mesh := BoxMesh.new()
@@ -104,6 +124,17 @@ static func _build_altima() -> Node3D:
 			var w := _mesh_node(wheel, wheel_mat, Vector3(wx, 0.13, wz))
 			w.rotation_degrees = Vector3(0, 0, 90)
 			root.add_child(w)
+	_add_vehicle_lights(root, 0.54, -0.54, 0.22, 0.22)
+	var glass := _mat(Color(0.08, 0.16, 0.22, 0.85), 0.15, 0.4)
+	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var windshield := BoxMesh.new()
+	windshield.size = Vector3(0.48, 0.16, 0.05)
+	var ws := _mesh_node(windshield, glass, Vector3(0, 0.5, 0.22))
+	ws.rotation.x = 0.4
+	root.add_child(ws)
+	var bumper := BoxMesh.new()
+	bumper.size = Vector3(0.62, 0.08, 0.08)
+	root.add_child(_mesh_node(bumper, _mat(Color(0.2, 0.2, 0.22), 0.5, 0.3), Vector3(0, 0.16, 0.54)))
 	return root
 
 static func _build_tree(trunk_col: Color, leaf_col: Color) -> Node3D:
@@ -248,6 +279,22 @@ static func _build_building() -> Node3D:
 		var pane := BoxMesh.new()
 		pane.size = Vector3(0.22, 0.24, 0.025)
 		root.add_child(_mesh_node(pane, pane_mat, Vector3(x, 0.5, -0.655)))
+	# Hidden until the house is claimed — a warm yard lamp so safe houses pop.
+	var lamp := Node3D.new()
+	lamp.name = "ClaimLamp"
+	lamp.visible = false
+	var post := BoxMesh.new()
+	post.size = Vector3(0.06, 0.7, 0.06)
+	lamp.add_child(_mesh_node(post, _mat(Color(0.25, 0.2, 0.15)), Vector3(0.7, 0.35, -0.55)))
+	var bulb_mesh := SphereMesh.new()
+	bulb_mesh.radius = 0.07
+	bulb_mesh.height = 0.14
+	var bulb_mat := _mat(Color(1.0, 0.85, 0.4), 0.3)
+	bulb_mat.emission_enabled = true
+	bulb_mat.emission = Color(1.0, 0.8, 0.35)
+	bulb_mat.emission_energy_multiplier = 1.6
+	lamp.add_child(_mesh_node(bulb_mesh, bulb_mat, Vector3(0.7, 0.75, -0.55)))
+	root.add_child(lamp)
 	# No random rotation: houses are snapped to face south or east by the
 	# spawner so the door (and Big House windows) always face the camera.
 	return root
@@ -317,6 +364,22 @@ static func _build_big_house() -> Node3D:
 		root.add_child(win)
 		windows.append(win)
 	root.set_meta("bh_windows", windows)
+		# Hidden until the house is claimed — a warm yard lamp so safe houses pop.
+	var lamp := Node3D.new()
+	lamp.name = "ClaimLamp"
+	lamp.visible = false
+	var post := BoxMesh.new()
+	post.size = Vector3(0.06, 0.7, 0.06)
+	lamp.add_child(_mesh_node(post, _mat(Color(0.25, 0.2, 0.15)), Vector3(0.7, 0.35, -0.55)))
+	var bulb_mesh := SphereMesh.new()
+	bulb_mesh.radius = 0.07
+	bulb_mesh.height = 0.14
+	var bulb_mat := _mat(Color(1.0, 0.85, 0.4), 0.3)
+	bulb_mat.emission_enabled = true
+	bulb_mat.emission = Color(1.0, 0.8, 0.35)
+	bulb_mat.emission_energy_multiplier = 1.6
+	lamp.add_child(_mesh_node(bulb_mesh, bulb_mat, Vector3(0.7, 0.75, -0.55)))
+	root.add_child(lamp)
 	return root
 
 static func big_house_window_material(lit: bool) -> StandardMaterial3D:
@@ -525,6 +588,34 @@ static func _build_fedex_hub() -> Node3D:
 	root.add_child(_mesh_node(nub, glint, Vector3(1.3, 2.15, 0)))
 	return root
 
+
+## Distinct Kroger grocery: blue fascia, white body, storefront sign, auto doors.
+static func _build_kroger() -> Node3D:
+	var root := Node3D.new()
+	var wall := _mat(Color(0.88, 0.88, 0.9), 0.85)
+	var slab := BoxMesh.new()
+	slab.size = Vector3(3.1, 1.15, 1.7)
+	root.add_child(_mesh_node(slab, wall, Vector3(0.5, 0.58, 0)))
+	var blue := _mat(Color(0.08, 0.28, 0.62), 0.5)
+	blue.emission_enabled = true
+	blue.emission = Color(0.1, 0.3, 0.7)
+	blue.emission_energy_multiplier = 0.35
+	var band := BoxMesh.new()
+	band.size = Vector3(3.14, 0.34, 1.74)
+	root.add_child(_mesh_node(band, blue, Vector3(0.5, 1.22, 0)))
+	var sign := Label3D.new()
+	sign.text = "KROGER"
+	sign.font_size = 64
+	sign.modulate = Color(1, 1, 1)
+	sign.outline_size = 12
+	sign.outline_modulate = Color(0.04, 0.1, 0.3, 1)
+	sign.position = Vector3(0.5, 1.22, 0.9)
+	root.add_child(sign)
+	var door := BoxMesh.new()
+	door.size = Vector3(0.85, 0.7, 0.06)
+	root.add_child(_mesh_node(door, _mat(Color(0.25, 0.45, 0.7), 0.2, 0.3), Vector3(0.5, 0.36, 0.88)))
+	return root
+
 static func _build_mata_bus() -> Node3D:
 	var root := Node3D.new()
 	# White body, raised enough that the wheels sit under it and read clearly.
@@ -555,6 +646,7 @@ static func _build_mata_bus() -> Node3D:
 			var w := _mesh_node(wheel, wheel_mat, Vector3(wx, 0.17, wz))
 			w.rotation_degrees = Vector3(0, 0, 90)
 			root.add_child(w)
+	_add_vehicle_lights(root, 1.12, -1.12, 0.28, 0.38)
 	return root
 
 static func _build_charger() -> Node3D:
@@ -592,6 +684,7 @@ static func _build_charger() -> Node3D:
 			var w := _mesh_node(wheel, wheel_mat, Vector3(wx, 0.14, wz))
 			w.rotation_degrees = Vector3(0, 0, 90)
 			root.add_child(w)
+	_add_vehicle_lights(root, 0.63, -0.63, 0.22, 0.26)
 	return root
 
 ## Pickup truck: cab up front, open bed in back sized so two vaults fit inside
@@ -639,6 +732,7 @@ static func _build_truck() -> Node3D:
 			var w := _mesh_node(wheel, wheel_mat, Vector3(wx, 0.17, wz))
 			w.rotation_degrees = Vector3(0, 0, 90)
 			root.add_child(w)
+	_add_vehicle_lights(root, 0.92, -0.9, 0.22, 0.28)
 	return root
 
 ## ATM kiosk: freestanding cash machine. Not shapeshiftable — ram it with any
@@ -672,7 +766,13 @@ static func _build_atm() -> Node3D:
 	# Screen + keypad + cash slot on the front face (+Z).
 	var screen := BoxMesh.new()
 	screen.size = Vector3(0.26, 0.2, 0.03)
-	root.add_child(_mesh_node(screen, _mat(Color(0.15, 0.85, 0.55), 0.25, 0.0), Vector3(0, 0.68, 0.18)))
+	var screen_mat := _mat(Color(0.15, 0.9, 0.45), 0.25, 0.0)
+	screen_mat.emission_enabled = true
+	screen_mat.emission = Color(0.15, 1.0, 0.45)
+	screen_mat.emission_energy_multiplier = 1.4
+	var screen_n := _mesh_node(screen, screen_mat, Vector3(0, 0.68, 0.18))
+	screen_n.name = "AtmScreen"
+	root.add_child(screen_n)
 	var keypad := BoxMesh.new()
 	keypad.size = Vector3(0.26, 0.12, 0.03)
 	root.add_child(_mesh_node(keypad, face, Vector3(0, 0.48, 0.18)))
@@ -701,10 +801,20 @@ static func _build_smoker() -> Node3D:
 	var b := _mesh_node(barrel, steel, Vector3(0, 0.48, 0.08))
 	b.rotation_degrees = Vector3(90, 0, 0)
 	root.add_child(b)
-	# Offset firebox at the back.
+	# Offset firebox at the back + hidden ember (lit while cooking).
 	var firebox := BoxMesh.new()
 	firebox.size = Vector3(0.3, 0.3, 0.28)
 	root.add_child(_mesh_node(firebox, steel, Vector3(0, 0.36, 0.52)))
+	var ember_mat := _mat(Color(1.0, 0.35, 0.08), 0.3)
+	ember_mat.emission_enabled = true
+	ember_mat.emission = Color(1.0, 0.4, 0.08)
+	ember_mat.emission_energy_multiplier = 2.2
+	var ember_mesh := BoxMesh.new()
+	ember_mesh.size = Vector3(0.18, 0.08, 0.16)
+	var ember := _mesh_node(ember_mesh, ember_mat, Vector3(0, 0.28, 0.52))
+	ember.name = "SmokerEmber"
+	ember.visible = false
+	root.add_child(ember)
 	# Chimney with a red-hot lid handle accent.
 	var chimney := CylinderMesh.new()
 	chimney.top_radius = 0.05
@@ -725,6 +835,15 @@ static func _build_smoker() -> Node3D:
 		w.rotation_degrees = Vector3(0, 0, 90)
 		root.add_child(w)
 	return root
+
+static func set_smoker_cooking(root: Node3D, cooking: bool) -> void:
+	if root == null or not is_instance_valid(root):
+		return
+	var ember := root.find_child("SmokerEmber", true, false) as MeshInstance3D
+	if ember:
+		ember.visible = cooking
+	root.set_meta("smoker_cooking", cooking)
+
 
 static func _build_money_stack() -> Node3D:
 	var root := Node3D.new()
@@ -764,15 +883,6 @@ static func _build_cargo_crate() -> Node3D:
 	glint_mat.emission = Color(1.0, 0.75, 0.25)
 	glint_mat.emission_energy_multiplier = 1.8
 	root.add_child(_mesh_node(nub, glint_mat, Vector3(0, 0.52, 0)))
-	var tag := Label3D.new()
-	tag.text = "FX"
-	tag.font_size = 28
-	tag.modulate = Color(1.0, 0.85, 0.3)
-	tag.outline_size = 8
-	tag.outline_modulate = Color(0.1, 0.02, 0.12, 1)
-	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	tag.position = Vector3(0, 0.72, 0)
-	root.add_child(tag)
 	return root
 
 static func _build_money_bag() -> Node3D:
