@@ -21,6 +21,7 @@ Project URL + publishable (anon) key live in `creature-godot/scripts/config.gd` 
 | `supabase/migration-money.sql` | `world_objects.owner_name` (money labels) | applied |
 | `supabase/migration-pattern-lock.sql` | `creatures.pattern_hash` (pattern-lock auth) | applied |
 | `supabase/migration-announcements.sql` | `public.announcements` (developer broadcasts) | applied |
+| `supabase/migration-pyramid-runs.sql` | `public.pyramid_runs` + `add_pyramid_charge` / `reset_pyramid_run` RPCs | **run in SQL Editor** |
 | `supabase/migration-godot-session.sql` | Optional: allow `appearance=worm` in DB | optional |
 
 The client degrades gracefully when a migration is missing (probes tables/columns, logs a notice, disables the feature). New rows use `appearance: "cute"` (schema constraint) regardless of rendering.
@@ -30,6 +31,7 @@ The client degrades gracefully when a migration is missing (probes tables/column
 - **`creatures`** — one row per profile: `user_id` (anon session), `name` (UPPERCASE), `color`, `x`, `y`, `form`, `pattern_hash`, `last_active`.
 - **`world_objects`** — shared props/money/transients: `type`, `x`, `y`, `state` (`idle`/`possessed`/`carried`), `possessed_by`, `owner_name` (overloaded per type — see `docs/architecture-networking.md`), `updated_at`.
 - **`announcements`** — developer broadcasts: `id`, `message`, `created_at`. RLS: select for authenticated; **temp** insert/delete for anon + authenticated (game UI gates the composer to MOE; replace with service-role-only before real shipping).
+- **`pyramid_runs`** — one current shared run row for Power the Pyramid (`charge`, `stage`, `status`, `smoker_tier`, stunts, personal `player_upgrades`, cargo/overdrive clocks). Clients **read** the current row on the 1.5s poll and **write only** through `add_pyramid_charge` / `reset_pyramid_run` (`SECURITY DEFINER`). Prototype RLS allows authenticated select/insert/update (same posture as `world_objects`). The Godot client degrades gracefully if the table or RPCs are missing. Full contract: `docs/power-the-pyramid-design.md`.
 
 ## REST recipes (PowerShell, no game needed)
 

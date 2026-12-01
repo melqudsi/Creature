@@ -23,8 +23,8 @@
 - **Carrying** (`FormDefs.carry_check()`): Alien 1 stack/bag · Cart 4 stacks or 1 bag · Altima 3 stacks or 1 bag · Bus 3 bags or **4 vaults in a row on the roof** · **Truck 2 vaults in the bed** (or 3 bags / 4 stacks; one vault + one bag OR stack may mix). At capacity the Pick Up button stays visible and pressing it toasts the reason.
 - **Combining:** two matching tiers dropped close merge upward (Stack+Stack=Bag, Bag+Bag=Vault); combiner becomes owner (drop PATCHes are awaited first so labels don't lag).
 - **Ownership + stealing:** bags/vaults show "NAME's Money Bag/Vault" labels; pick-up/steal re-brands immediately. **Steal** button works on remote carriers. Dying scatters carried money at the death spot (labels preserved).
-- **Money enters via:** BBQ smoker (a stack every ~18s while player-possessed AND parked near houses — `SMOKER_GEN_INTERVAL_SEC`), and **ATMs** (a moving vehicle ramming one bursts 3 money bags; ATM goes dark and reseeds 24h later at a new random tile in its region via a `reseed:<due_unix>` marker in `owner_name`).
-- **Money floor:** clients keep ≥36 idle stacks world-wide + 2 per playable region, re-seeded every ~60s jittered (`network_service.gd::_maybe_topup_money_stacks`). No world-wide cap.
+- **Money enters via:** BBQ smoker (shared interval starts at 18s, then 12s / 8s after lobby smoker-tier upgrades; a personal Pitmaster rank can shorten that further for the possessor), **ATMs** (a moving vehicle ramming one bursts 3 money bags; ATM goes dark and reseeds **4 minutes** later at a new random tile in its region via a `reseed:<due_unix>` marker in `owner_name`), and Stage 3+ **FedEx cargo crates** (up to 3 idle crates near the hub, deposit for 5 charge).
+- **Money floor:** clients keep ≥36 idle stacks world-wide + 2 per playable region, re-seeded every ~60s jittered (`network_service.gd::_maybe_topup_money_stacks`). Global adds use the projected count after regional fills. Hard caps on idle uncarried unstored money: 48 stacks / 16 bags / 8 vaults (`GameConfig.MONEY_*_WORLD_CAP`). Top-up will not push past the cap or delete loot that is already over cap.
 - **Explosions & money:** blasts fling loose money 1.5–3 tiles (never destroyed); combined money demotes one tier (vault → 2 bags, bag → 2 stacks, owners kept) — `world_map.gd::_demote_money/_fling_money`.
 - Safe placement: every drop/scatter goes through `GameState.free_drop_tile()` (spiral search avoiding blocked tiles, water, solid objects).
 
@@ -46,7 +46,7 @@
 - **The Pyramid:** shapeshiftable, speed 0; special = abduction (sky beam + saucer, NPC beam-up, nearby player kill), synced via transient `abduction` rows.
 - **Occlusion fade:** buildings between camera and player fade to ~30% alpha (`world_map.gd::_update_occlusion_fades()`). Window panes/light beams carry a `no_fade` meta so fade doesn't stomp their materials.
 - **Seeding rules:** parked vehicles/ATMs avoid road tiles; seed POSTs run a spreading pass (no two seeds share a tile / no seeds inside solid objects); parked vehicles get stable tile-hashed rotations. Regional rules: trucks parked only in Bartlett + East Memphis; Chargers South Memphis; no Altimas/Chargers in Germantown/Collierville; propane North Memphis + Midtown.
-- **Respawn rules:** destroyed propane/grills reseed ~30s later at randomized tiles; zoo animals respawn in their enclosures; claimed houses reseed a replacement elsewhere; carts respawn at their Kroger; ATMs reseed daily.
+- **Respawn rules:** destroyed propane/grills reseed ~30s later at randomized tiles; zoo animals respawn in their enclosures; claimed houses reseed a replacement elsewhere; carts respawn at their Kroger; ATMs reseed every 4 minutes.
 
 ## NPCs
 
@@ -80,3 +80,13 @@ In the menu → Admin: test-mode tap-to-teleport, pain test, remove all money / 
 | Name | Max 10 chars, forced UPPERCASE |
 | Poll interval | 1.5s (`GameConfig.POLL_OTHERS_SEC`) |
 | Idle logout | 40 min (`main.gd::IDLE_LOGOUT_SEC`) |
+
+## Power the Pyramid
+
+Shared incremental loop. Authoritative numbers, form IDs, stunt keys, and RPC contracts live in `docs/power-the-pyramid-design.md` — do not invent new values.
+
+- Carry loot to The Pyramid (`PYRAMID_TILE` 27, 24) and press **Deposit**. Charge is shared (`pyramid_runs.charge`, cap 1000). Stages 1–5 unlock at 0 / 80 / 200 / 450 / 750. Hitting 1000 sets `status = blastoff` (stage stays 5) and plays the finale / recap. **Start New Run** (or MOE admin Reset Pyramid Run) calls `reset_pyramid_run`.
+- Form unlocks are gated by stage. Become on a locked form toasts and does not start the 1s hold. Comedy tools (pothole, propane, grill, eat-human) are Stage 1; `dodge_charger_temp_tags` is Stage 2; `truck` is Stage 3; `mata_bus` / zoo predators are Stage 4; `pyramid` is Stage 5.
+- Personal upgrades (Carry, Pitmaster, Big House vault slots 4→5→6) are bought at your claimed house, RPC-first, then vaults are spent. Shared smoker T2/T3 is bought at a possessed smoker or at the Pyramid.
+- Eight once-per-run comedy stunts add lobby charge. Stage 5 Pyramid **Overdrive** (20s, 90s CD) doubles deposits and cuts abduction cooldown to 15s.
+- Modules: `scripts/run/run_defs.gd` (pure data), autoload `RunManager` (`scripts/run/run_manager.gd`), `scripts/ui/pyramid_hud.gd`. If `pyramid_runs` is not deployed, the HUD and Deposit / run upgrades stay hidden.

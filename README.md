@@ -18,17 +18,18 @@ Multiplayer **alien-shapeshifting** sandbox set in a simplified Memphis. You cra
 
 Players spawn as a worm-alien at The Dump on a **160×112** Memphis map (Downtown, Midtown, South Memphis, the river and M-Bridge, Zoo, Pyramid, Krogers, airport/FedEx, and more). Stand near an object and **Become** it; **Pop Out** leaves the object parked and steps you aside. Forms live in [`creature-godot/scripts/forms/form_defs.gd`](creature-godot/scripts/forms/form_defs.gd) and include the Rusty Altima, Dodge Charger, Truck, MATA bus, shopping cart, trees, pothole, propane tank, BBQ grill and smoker, house, Pyramid, zoo tiger/bear, and human.
 
-Money is physical and stealable: Stack → Bag → Vault, with per-form carry limits. A possessed BBQ smoker parked near houses prints a stack every ~18s. Ramming an ATM bursts 3 bags and the ATM reseeds after 24 hours. You can claim a house, upgrade it to a Big House for **2 vaults**, store up to 4 vaults, and rob another player's loaded Big House once per day.
+Money is physical and stealable: Stack → Bag → Vault, with per-form carry limits. A possessed BBQ smoker parked near houses prints a stack on a shared interval (18s, then 12s / 8s after lobby upgrades). Ramming an ATM bursts 3 bags and the ATM reseeds after **4 minutes**. You can claim a house, upgrade it to a Big House for **2 vaults**, store up to 4 (then 5–6 with personal upgrades) vaults, and rob another player's loaded Big House once per day.
 
 Kills, combines, claims, and robberies are **client-local** (prototype). Player positions, forms, world objects, and money sync over Supabase. NPC traffic, pedestrians, and zoo animals are client-local. The admin player is **MOE**. Names are forced UPPERCASE, max 10 characters.
 
-After collecting money and poking the funny systems, there is not yet a longer goal or incremental progression. Full, current mechanics: [`docs/gameplay-features.md`](docs/gameplay-features.md). Build-by-build history (including the archived `_arc/` web client): [`docs/build-history.md`](docs/build-history.md).
+The shared **Power the Pyramid** loop is the longer goal: haul loot to The Pyramid, charge a 1000-point Beacon, unlock forms and upgrades across 5 stages, and Blastoff. Design and numbers: [`docs/power-the-pyramid-design.md`](docs/power-the-pyramid-design.md). The live feature still needs `supabase/migration-pyramid-runs.sql` run in the Supabase SQL Editor. Full mechanics: [`docs/gameplay-features.md`](docs/gameplay-features.md). Build-by-build history (including the archived `_arc/` web client): [`docs/build-history.md`](docs/build-history.md).
 
 ## Docs map
 
 | Topic | Doc |
 |-------|-----|
 | Gameplay, forms, money, houses, NPCs, map, announcements | [`docs/gameplay-features.md`](docs/gameplay-features.md) |
+| Power the Pyramid incremental loop | [`docs/power-the-pyramid-design.md`](docs/power-the-pyramid-design.md) |
 | Multiplayer sync, boot/session, polling, seeding | [`docs/architecture-networking.md`](docs/architecture-networking.md) |
 | Schema, migrations, RLS, REST recipes, security | [`docs/supabase-backend.md`](docs/supabase-backend.md) |
 | Compile check, export, Pages deploy, local/phone testing | [`docs/build-deploy-testing.md`](docs/build-deploy-testing.md) |

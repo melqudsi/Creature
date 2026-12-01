@@ -4,7 +4,7 @@
 >
 > Do not implement from memory: form IDs, tiles, and money types below are taken from the current Godot client and must be used exactly.
 
-**Status:** approved design, not yet implemented. No gameplay code or SQL migration is in the repo until a later implementation pass. Planned migration file: `supabase/migration-pyramid-runs.sql`.
+**Status:** implemented in the Godot client. The live feature still needs `supabase/migration-pyramid-runs.sql` run in the Supabase SQL Editor. Until that migration is applied, the client hides the Pyramid HUD and degrades gracefully.
 
 ## Overview & design goals
 

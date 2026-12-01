@@ -35,7 +35,7 @@ main.gd _ready()
 
 ## Shared world objects (`world_objects` table)
 
-Positions are tile coords matching `creatures.x/y`. Types: interactive props (`altima`, `truck`, `house`, `atm`, …), money (`money_stack/money_bag/vault`), and **transient event rows** (`smoke_cloud`, `explosion`, `kill_event`, `abduction`) that `WorldMap.sync_world_objects()` intercepts as temporary FX instead of props.
+Positions are tile coords matching `creatures.x/y`. Types: interactive props (`altima`, `truck`, `house`, `atm`, …), money (`money_stack/money_bag/vault`), Stage 3+ FedEx `cargo_crate` (treated as a bag for carry rules, not combinable), and **transient event rows** (`smoke_cloud`, `explosion`, `kill_event`, `abduction`) that `WorldMap.sync_world_objects()` intercepts as temporary FX instead of props.
 
 - **Possession:** Becoming an object marks its row `possessed` + `possessed_by=<uid>` (prop hidden for everyone — no duplicate). Pop-out releases it `idle` at the parked tile. Session restore re-adopts a possessed row (`adopt_possessed_object`).
 - **Carried money:** `state='carried'` + `possessed_by=<uid>`.
@@ -48,11 +48,15 @@ Positions are tile coords matching `creatures.x/y`. Types: interactive props (`a
 - **Tombstones** — locally-deleted ids can't be resurrected by an in-flight poll (~15s). Call `_note_deleted(id)`.
 - **Per-request web bridge** — browser fetch responses are keyed by request id (overlapping requests used to cross responses and drop PATCHes).
 - **Self-repair** — rows claiming *you* carry/possess something you don't get PATCHed back to idle.
-- **Graceful degradation** — every optional table/column is probed (`_world_objects_available`, `_announcements_available`, `_owner_name_column_available`, …); a missing migration logs a notice once and disables the feature, never crashes. Follow this pattern for new tables/columns.
+- **Graceful degradation** — every optional table/column is probed (`_world_objects_available`, `_announcements_available`, `_pyramid_runs_available`, `_owner_name_column_available`, …); a missing migration logs a notice once and disables the feature, never crashes. Follow this pattern for new tables/columns.
 
 ### Seeding / reset
 
 `NetworkService.seed_world_objects()` seeds an empty world; per-slice top-up markers append missing groups to existing worlds. Admin **reset ALL world objects** wipes + reseeds from `_build_world_object_seed()` — **add new seed groups there** so reset/top-up stay complete. Seeds run a spreading pass (no shared tiles, no seeds inside solids) and avoid roads for parked vehicles/ATMs.
+
+## Power the Pyramid (`pyramid_runs` table)
+
+Piggybacked on the 1.5s `_poll_remote_creatures` path, **after** `_poll_world_objects`. `NetworkService.fetch_pyramid_run()` / `rpc_add_pyramid_charge()` / `rpc_reset_pyramid_run()` only; stage arithmetic and crate spawn live in autoload `RunManager`. Writes go through `/rest/v1/rpc/add_pyramid_charge` and `/rest/v1/rpc/reset_pyramid_run`. If the table is missing, the feature disables itself (HUD hidden). See `docs/power-the-pyramid-design.md`.
 
 ## Announcements
 

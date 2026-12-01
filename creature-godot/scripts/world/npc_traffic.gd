@@ -353,6 +353,7 @@ func _check_kill(v: Dictionary, player: Creature) -> void:
 	# Driving over a player-pothole wrecks the VEHICLE, not the pothole.
 	if FormDefs.kind(player.form_key) == "pothole":
 		GameState.show_toast("A %s hit your pothole!" % vehicle_display(v))
+		RunManager.request_stunt("pothole_win")
 		_crash_vehicle(v, false)
 		return
 	var npc_type := str(v.get("type_key", "altima"))

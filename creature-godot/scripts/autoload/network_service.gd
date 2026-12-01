@@ -72,6 +72,11 @@ var _announcements_missing_logged := false
 var _announce_poll_t := ANNOUNCE_POLL_SEC - 3.0 # first check ~3s after boot
 var _announce_poll_in_flight := false
 var _last_announcement_id := ""
+## Power the Pyramid: disabled automatically if pyramid_runs isn't deployed.
+var _pyramid_runs_available := true
+var _pyramid_runs_missing_logged := false
+var _pyramid_seed_attempted := false
+var _pyramid_poll_in_flight := false
 
 func _log(msg: String) -> void:
 	GameState.add_admin_log(msg)
@@ -190,6 +195,7 @@ func _poll_remote_creatures() -> void:
 	# Poll shared world objects on the same cadence (creatures first so the
 	# possession-liveness check sees the freshest creature set).
 	await _poll_world_objects()
+	await _poll_pyramid_run()
 	_poll_in_flight = false
 
 # ---------------------------------------------------------------------------
@@ -475,24 +481,35 @@ func _maybe_topup_money_stacks(rows: Array) -> void:
 		return
 	rows = recheck.get("rows", [])
 	var payload: Array = []
-	# Keep at least a couple of loose stacks in every playable region.
+	var count := _count_idle_money_stacks(rows)
+	var cap := GameConfig.MONEY_STACK_WORLD_CAP
+	# Already over cap: never delete other players' loot; just skip top-up.
+	if count >= cap:
+		return
+	# Keep at least a couple of loose stacks in every playable region, but
+	# never push the world past the hard cap.
 	for entry in GameConfig.money_spawn_regions():
 		var rect: Rect2i = entry["rect"]
 		var regional := _count_idle_money_stacks_in_rect(rows, rect)
 		for _i in maxi(0, MONEY_PER_REGION_FLOOR - regional):
+			if count + payload.size() >= cap:
+				break
 			var tile := GameConfig.random_open_tile_in_rect(rect)
 			payload.append({"type": "money_stack", "x": tile.x, "y": tile.y, "state": "idle"})
-	# Global floor on top — still reseed if the whole map is dry.
-	var count := _count_idle_money_stacks(rows)
-	for _i in maxi(0, MONEY_STACK_FLOOR - count):
+	# Global floor uses the *projected* count after regional adds (old code
+	# used the pre-regional count and could overshoot the floor).
+	var projected := count + payload.size()
+	for _i in maxi(0, mini(MONEY_STACK_FLOOR, cap) - projected):
+		if count + payload.size() >= cap:
+			break
 		var tile := GameConfig.random_open_tile()
 		payload.append({"type": "money_stack", "x": tile.x, "y": tile.y, "state": "idle"})
 	if payload.is_empty():
 		return
 	var created := await seed_world_objects(payload)
 	if not created.is_empty():
-		_log("Money floor: auto-seeded %d stacks (global %d, target %d+regional)" \
-			% [created.size(), count, MONEY_STACK_FLOOR])
+		_log("Money floor: auto-seeded %d stacks (global %d, target %d, cap %d)" \
+			% [created.size(), count, MONEY_STACK_FLOOR, cap])
 
 func _count_idle_money_stacks_in_rect(rows: Array, rect: Rect2i) -> int:
 	var n := 0
@@ -678,6 +695,145 @@ func create_announcement(message: String) -> bool:
 	_log("Broadcast announcement: %s" % message)
 	_announce_poll_t = ANNOUNCE_POLL_SEC # pick it up on the next frame
 	return true
+
+# ---------------------------------------------------------------------------
+# Power the Pyramid (shared run meter). Graceful no-op if the table is missing.
+# ---------------------------------------------------------------------------
+
+func _poll_pyramid_run() -> void:
+	if not _online or not _pyramid_runs_available or _pyramid_poll_in_flight:
+		return
+	_pyramid_poll_in_flight = true
+	var fetched: Dictionary = await fetch_pyramid_run()
+	_pyramid_poll_in_flight = false
+	if fetched.get("missing", false):
+		_pyramid_runs_available = false
+		RunManager.mark_unavailable()
+		if not _pyramid_runs_missing_logged:
+			_pyramid_runs_missing_logged = true
+			_log("pyramid_runs table not found — run supabase/migration-pyramid-runs.sql to enable Power the Pyramid.")
+		return
+	if not fetched.get("ok", false):
+		return
+	var row: Dictionary = fetched.get("row", {})
+	if row.is_empty():
+		await _maybe_seed_pyramid_run()
+		return
+	RunManager.apply_server_row(row)
+	RunManager.tick_fedex_cargo()
+	RunManager.expire_stale_crates()
+
+
+func fetch_pyramid_run() -> Dictionary:
+	if not _online:
+		return {"ok": false, "missing": false, "row": {}}
+	var resp := await _rest_request(HTTPClient.METHOD_GET,
+		"/rest/v1/pyramid_runs?select=*&is_current=eq.true&limit=1")
+	if not resp.ok:
+		if _looks_like_missing_table(str(resp.get("error", ""))):
+			return {"ok": false, "missing": true, "row": {}}
+		return {"ok": false, "missing": false, "row": {}}
+	var data: Variant = resp.data
+	if typeof(data) != TYPE_ARRAY or (data as Array).is_empty():
+		return {"ok": true, "missing": false, "row": {}}
+	var first: Variant = (data as Array)[0]
+	if typeof(first) != TYPE_DICTIONARY:
+		return {"ok": true, "missing": false, "row": {}}
+	return {"ok": true, "missing": false, "row": first}
+
+
+func _maybe_seed_pyramid_run() -> void:
+	if _pyramid_seed_attempted or not _online or not _pyramid_runs_available:
+		return
+	_pyramid_seed_attempted = true
+	# Jittered recheck so two clients booting together rarely double-insert.
+	await get_tree().create_timer(randf_range(0.2, 1.2)).timeout
+	var again: Dictionary = await fetch_pyramid_run()
+	if again.get("missing", false):
+		_pyramid_runs_available = false
+		RunManager.mark_unavailable()
+		return
+	var existing: Dictionary = again.get("row", {})
+	if not existing.is_empty():
+		RunManager.apply_server_row(existing)
+		return
+	var resp := await _rest_request(HTTPClient.METHOD_POST, "/rest/v1/pyramid_runs",
+		{"is_current": true}, PackedStringArray(["Prefer: return=representation"]))
+	if not resp.ok:
+		_pyramid_seed_attempted = false
+		_log("seed pyramid_runs failed: %s" % resp.get("error", ""))
+		return
+	var data: Variant = resp.data
+	var row: Dictionary = {}
+	if typeof(data) == TYPE_ARRAY and not (data as Array).is_empty() and typeof((data as Array)[0]) == TYPE_DICTIONARY:
+		row = (data as Array)[0]
+	elif typeof(data) == TYPE_DICTIONARY:
+		row = data
+	if not row.is_empty():
+		_log("Seeded pyramid_runs current row")
+		RunManager.apply_server_row(row)
+
+
+func rpc_add_pyramid_charge(amount: int, source: String, actor_name: String, stunt_key: String = "") -> Dictionary:
+	if not _online or not _pyramid_runs_available:
+		return {"ok": false, "reason": "unavailable"}
+	var body := {
+		"p_amount": amount,
+		"p_source": source,
+		"p_actor_name": actor_name,
+	}
+	if not stunt_key.is_empty():
+		body["p_stunt_key"] = stunt_key
+	var resp := await _rest_request(HTTPClient.METHOD_POST, "/rest/v1/rpc/add_pyramid_charge", body)
+	if not resp.ok:
+		if _looks_like_missing_table(str(resp.get("error", ""))):
+			_pyramid_runs_available = false
+			RunManager.mark_unavailable()
+			if not _pyramid_runs_missing_logged:
+				_pyramid_runs_missing_logged = true
+				_log("add_pyramid_charge RPC missing — run supabase/migration-pyramid-runs.sql.")
+		_log("add_pyramid_charge failed: %s" % resp.get("error", ""))
+		return {"ok": false, "reason": str(resp.get("error", "rpc_failed"))}
+	var data: Variant = resp.data
+	if typeof(data) == TYPE_DICTIONARY:
+		return data
+	return {"ok": false, "reason": "bad_response"}
+
+
+func rpc_reset_pyramid_run() -> Dictionary:
+	if not _online or not _pyramid_runs_available:
+		return {"error": "unavailable"}
+	var resp := await _rest_request(HTTPClient.METHOD_POST, "/rest/v1/rpc/reset_pyramid_run", {})
+	if not resp.ok:
+		_log("reset_pyramid_run failed: %s" % resp.get("error", ""))
+		return {"error": str(resp.get("error", "rpc_failed"))}
+	var data: Variant = resp.data
+	if typeof(data) == TYPE_DICTIONARY:
+		return data
+	return {"error": "bad_response"}
+
+
+func admin_force_atm_reseed() -> int:
+	if not _online or not _world_objects_available:
+		return 0
+	var fetched: Dictionary = await fetch_world_objects()
+	if not fetched.get("ok", false):
+		return 0
+	var n := 0
+	var due := "reseed:%d" % int(Time.get_unix_time_from_system() - 1)
+	for row in fetched.get("rows", []):
+		if typeof(row) != TYPE_DICTIONARY:
+			continue
+		if str(row.get("type", "")) != "atm":
+			continue
+		var id := str(row.get("id", ""))
+		if id.is_empty():
+			continue
+		await update_world_object(id, {"owner_name": due, "state": "idle"})
+		n += 1
+	_log("Forced ATM reseed due on %d ATMs" % n)
+	return n
+
 
 ## Locally-persisted id of the last announcement the player tapped OK on
 ## (localStorage on web so it survives reloads; user:// file on desktop).

@@ -39,6 +39,8 @@ static func build(visual: String, tint: Color = Color(0.6, 0.6, 0.6)) -> Node3D:
 			return _build_money_stack()
 		"money_bag":
 			return _build_money_bag()
+		"cargo_crate":
+			return _build_cargo_crate()
 		"vault":
 			return _build_vault()
 		"cone":
@@ -614,6 +616,19 @@ static func _build_money_stack() -> Node3D:
 		var mi := _mesh_node(bill, _mat(Color(0.45, 0.78, 0.38), 0.6), Vector3(0, 0.06 + i * 0.045, 0))
 		mi.rotation_degrees = Vector3(0, float(i) * 8.0, 0)
 		root.add_child(mi)
+	return root
+
+static func _build_cargo_crate() -> Node3D:
+	var root := Node3D.new()
+	var box := BoxMesh.new()
+	box.size = Vector3(0.48, 0.36, 0.38)
+	root.add_child(_mesh_node(box, _mat(Color(0.42, 0.2, 0.62), 0.7), Vector3(0, 0.2, 0)))
+	var band := BoxMesh.new()
+	band.size = Vector3(0.5, 0.06, 0.4)
+	root.add_child(_mesh_node(band, _mat(Color(0.85, 0.55, 0.12), 0.45), Vector3(0, 0.2, 0)))
+	var lid := BoxMesh.new()
+	lid.size = Vector3(0.5, 0.05, 0.4)
+	root.add_child(_mesh_node(lid, _mat(Color(0.32, 0.14, 0.5), 0.65), Vector3(0, 0.4, 0)))
 	return root
 
 static func _build_money_bag() -> Node3D:

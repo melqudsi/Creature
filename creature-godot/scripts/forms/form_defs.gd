@@ -124,10 +124,16 @@ static func ignores_units(key: String) -> bool:
 
 static func tier_for_type(type_key: String) -> int:
 	match type_key:
-		"money_bag": return TIER_BAG
+		"money_bag", "cargo_crate": return TIER_BAG
 		"vault": return TIER_VAULT
 		"money_stack": return TIER_STACK
 		_: return 0
+
+static func type_display(type_key: String, tier: int = 0) -> String:
+	if type_key == "cargo_crate":
+		return "Cargo Crate"
+	return tier_display(tier if tier > 0 else tier_for_type(type_key))
+
 
 static func tier_display(tier: int) -> String:
 	match tier:
@@ -144,7 +150,7 @@ static func tier_weight(tier: int) -> float:
 		_: return 0.0
 
 ## Can this form pick up another object of `new_tier` given what's already carried?
-static func carry_check(form_key: String, carried_tiers: Array, new_tier: int) -> Dictionary:
+static func carry_check(form_key: String, carried_tiers: Array, new_tier: int, stack_bonus: int = 0) -> Dictionary:
 	var fail := func(reason: String) -> Dictionary:
 		return {"ok": false, "reason": reason}
 	var ok := {"ok": true, "reason": ""}
@@ -213,30 +219,30 @@ static func carry_check(form_key: String, carried_tiers: Array, new_tier: int) -
 				return ok
 			if has_bag or has_vault:
 				return fail.call("Truck bed is full")
-			if stack_count >= 4:
+			if stack_count >= 4 + stack_bonus:
 				return fail.call("Truck bed is full")
 			return ok
 		if has_bag or has_vault:
 			return fail.call("Already carrying heavier loot")
 		match form_key:
 			ALIEN:
-				if count >= 1:
+				if count >= 1 + stack_bonus:
 					return fail.call("Alien can only carry one stack")
 				return ok
 			SHOPPING_CART:
-				if stack_count >= 4:
+				if stack_count >= 4 + stack_bonus:
 					return fail.call("Cart is full")
 				return ok
 			ALTIMA:
-				if stack_count >= 3:
+				if stack_count >= 3 + stack_bonus:
 					return fail.call("Altima is full")
 				return ok
 			CHARGER:
-				if stack_count >= 3:
+				if stack_count >= 3 + stack_bonus:
 					return fail.call("Charger is full")
 				return ok
 			BBQ_SMOKER:
-				if stack_count >= 2:
+				if stack_count >= 2 + stack_bonus:
 					return fail.call("Smoker is full")
 				return ok
 			_:

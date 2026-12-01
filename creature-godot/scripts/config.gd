@@ -236,8 +236,14 @@ static func is_in_burbs(tile: Vector2) -> bool:
 # ---------------------------------------------------------------------------
 
 const PROP_RESEED_DELAY_SEC := 30.0
-## ATMs only spawn once per day.
-const ATM_RESEED_DELAY_SEC := 86400.0
+## ATMs reseed every 4 minutes (Power the Pyramid retune; was 86400).
+## Must match RunDefs.ATM_RESEED_DELAY_SEC.
+const ATM_RESEED_DELAY_SEC := 240.0
+## Hard caps on idle, uncarried, unstored money. Top-up may never push past
+## these; heists / combines / smokers may temporarily exceed them.
+const MONEY_STACK_WORLD_CAP := 48
+const MONEY_BAG_WORLD_CAP := 16
+const MONEY_VAULT_WORLD_CAP := 8
 
 static func reseed_delay_for_type(type_key: String) -> float:
 	return ATM_RESEED_DELAY_SEC if type_key == "atm" else PROP_RESEED_DELAY_SEC

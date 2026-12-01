@@ -11,7 +11,10 @@ Godot **4.7+**, Forward+. Main scene `scenes/main.tscn`. Use `class_name` + type
 | `scripts/config.gd` | `GameConfig`: constants, `BUILD_ID`, Supabase URL/key, regions, seeding helpers, `default_player_data()` |
 | `scripts/main.gd` | Async boot, onboarding/world entry, input forwarding, idle logout |
 | `scripts/autoload/game_state.gd` | Shared runtime state, registries (`world_objects`, creatures), signals, toasts, `free_drop_tile()` |
-| `scripts/autoload/network_service.gd` | Supabase auth/REST, polling, seeds/top-ups/reset, announcements, `CreatureNet` web bridge |
+| `scripts/autoload/network_service.gd` | Supabase auth/REST, polling (including `pyramid_runs`), seeds/top-ups/reset, announcements, `CreatureNet` web bridge |
+| `scripts/run/run_defs.gd` | `RunDefs`: Power the Pyramid constants, charge/stage/stunt/upgrade tables |
+| `scripts/run/run_manager.gd` | Autoload `RunManager`: run snapshot, RPCs, crate spawn, form-unlock / Overdrive helpers |
+| `scripts/ui/pyramid_hud.gd` (+ `scenes/ui/pyramid_hud.tscn`) | Beacon Charge bar, stage hint, Overdrive indicator, Blastoff recap + Start New Run |
 | `scripts/forms/form_defs.gd` | `FormDefs`: per-form speed/radius/kind/visual, carry rules, kill matrix, death lines |
 | `scripts/forms/object_mesh.gd` | `ObjectMesh`: procedural meshes shared by props + shapeshifted players; human rig + `animate_biped` |
 | `scripts/units/creature.gd` | Player/remote creature: movement, shapeshift, contacts/kills, carrying, specials, house actions, death |
@@ -29,11 +32,12 @@ Godot **4.7+**, Forward+. Main scene `scenes/main.tscn`. Use `class_name` + type
 
 ## HUD (`sc2_hud.gd`)
 
-- Action buttons live in `$ActionBar` (tscn): Become, Special, Pop Out, Pick Up, Drop, Steal, Eat, House (contextual Upgrade/Take Vault/Rob — driven by `creature.house_action()` polling in `_process`).
+- Action buttons live in `$ActionBar` (tscn): Become, Special, Pop Out, Pick Up, Drop, Steal, Eat, House (contextual Upgrade/Take Vault/Rob), plus code-built Deposit / Overdrive / personal-upgrade / smoker-upgrade buttons. `house_action()` and money-button updates are throttled to **5 Hz** (every 0.2s) in `_process`.
+- `pyramid_hud.tscn` is instanced by `sc2_hud.gd` and must stay registered in `consumes_pointer_at()` (especially the Blastoff recap / Start New Run button).
 - Top-left **menu button** (code-drawn hamburger icon) → dropdown with Sign Out + MOE-only Admin. Top-right **loudspeaker button** (code-drawn megaphone icon) re-opens the latest announcement. Icons are procedural `ImageTexture`s because the theme font has no emoji/symbol glyphs.
 - **Announcement popup** is a `PanelContainer` that auto-sizes to the message (label wrap width ~500px) and re-centers a frame after the text is set (`_center_announcement_panel`).
 - **Every tappable control must be registered in `consumes_pointer_at()`** or taps on it will also move the creature.
-- Admin panel (MOE only, `_is_admin_player()`): built in code in `_build_admin_panel()`; includes close X, test mode, pain test, money tools, world reset, announcement broadcast, profile list (last-login timestamps) + delete, logs, clear-session.
+- Admin panel (MOE only, `_is_admin_player()`): built in code in `_build_admin_panel()`; includes close X, test mode, pain test, money tools, world reset, **Reset Pyramid Run / grant charge / force ATM reseed**, announcement broadcast, profile list (last-login timestamps) + delete, logs, clear-session.
 - Safe-area insets for iPhone notch/home bar applied via `_apply_safe_area()` (CSS px → 720-design-unit conversion).
 
 ## Onboarding & input
@@ -65,4 +69,4 @@ Godot **4.7+**, Forward+. Main scene `scenes/main.tscn`. Use `class_name` + type
 
 - `GameState.blocked_tiles` is a Dictionary (Array lookup made A* crawl on ~1,600 water tiles).
 - Per-frame loops over NPCs must not nest scans (past bug: `npc_humans._check_kills()` ran per human per frame → ~98k distance checks). Keep O(n) per frame.
-- Occlusion fade runs at 10Hz, not per frame. Follow that pattern for new periodic scans (deposit checks run at 1Hz).
+- Occlusion fade runs at 10Hz, not per frame. HUD `house_action()` / money buttons run at 5 Hz. Follow that pattern for new periodic scans.

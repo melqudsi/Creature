@@ -541,6 +541,7 @@ func _build_buildings() -> void:
 		_spawn_world_object("tower", Vector3(wp.x, 0, wp.z), _buildings_root)
 	var pyr := GameConfig.tile_to_world(Vector2(MemphisLayout.PYRAMID_TILE))
 	_pyramid_obj = _spawn_world_object("pyramid", Vector3(pyr.x, 0, pyr.z), _buildings_root)
+	_add_glow_pad(MemphisLayout.PYRAMID_TILE, Color(0.85, 0.7, 0.2, 0.35), _buildings_root, 2.4)
 
 # ---------------------------------------------------------------------------
 # Landmarks (Slice 6): U of M, Shelby Farms, the Zoo, Airport + FedEx, Krogers,
@@ -591,6 +592,7 @@ func _build_landmarks() -> void:
 	_spawn_world_object("terminal", Vector3(term_wp.x, 0, term_wp.z), _buildings_root)
 	var fedex_wp := GameConfig.tile_to_world(Vector2(MemphisLayout.FEDEX_HUB))
 	_spawn_world_object("fedex", Vector3(fedex_wp.x, 0, fedex_wp.z), _buildings_root)
+	_add_glow_pad(MemphisLayout.FEDEX_HUB, Color(0.45, 0.2, 0.7, 0.35), root, 1.8)
 	# Runway centerline dashes.
 	for i in 6:
 		var dash := MeshInstance3D.new()
@@ -872,10 +874,29 @@ func _object_cfg(key: String) -> Dictionary:
 			return {"kind": "prop", "form_key": "", "visual": "money_bag", "radius": 0.45, "display_name": "Money Bag", "tier": FormDefs.TIER_BAG}
 		"vault":
 			return {"kind": "prop", "form_key": "", "visual": "vault", "radius": 0.55, "display_name": "Vault", "tier": FormDefs.TIER_VAULT}
+		"cargo_crate":
+			return {"kind": "prop", "form_key": "", "visual": "cargo_crate", "radius": 0.45, "display_name": "Cargo Crate", "tier": FormDefs.TIER_BAG}
 		"cone":
 			return {"kind": "prop", "form_key": "", "visual": "cone", "radius": 0.3, "display_name": "Road Cone"}
 		_:
 			return {"kind": "prop", "form_key": "", "visual": "trash", "radius": 0.4, "display_name": "Trash Pile"}
+
+func _add_glow_pad(tile: Vector2i, color: Color, parent: Node3D, radius: float = 1.6) -> void:
+	var mi := MeshInstance3D.new()
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = radius
+	mesh.bottom_radius = radius
+	mesh.height = 0.04
+	mi.mesh = mesh
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = color
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mi.material_override = mat
+	var wp := GameConfig.tile_to_world(Vector2(tile))
+	mi.position = Vector3(wp.x, 0.06, wp.z)
+	parent.add_child(mi)
+
 
 func _spawn_world_object(key: String, world_pos: Vector3, parent: Node3D) -> WorldObject:
 	var obj := WorldObject.new()
@@ -1176,6 +1197,12 @@ const ABDUCTION_FX_SEC := 8.0
 
 ## Caster-side entry: play the FX locally right away and remember the row id so
 ## the next poll doesn't replay it.
+func play_blastoff_fx() -> void:
+	var wpos := GameConfig.tile_to_world(Vector2(MemphisLayout.PYRAMID_TILE))
+	_spawn_abduction_fx(wpos, 2.0)
+	GameState.abduction_zoom_requested.emit(ABDUCTION_FX_SEC)
+
+
 func register_abduction(id: String, tile: Vector2) -> void:
 	if not id.is_empty():
 		_abductions_seen[id] = true
@@ -1214,9 +1241,10 @@ func _run_abduction(tile: Vector2, i_am_caster: bool) -> void:
 
 ## The beam: a glowing column from the pyramid apex; the ship: a saucer that
 ## drops in above it, hovers while the beam runs, then zips away.
-func _spawn_abduction_fx(world_pos: Vector3) -> void:
+func _spawn_abduction_fx(world_pos: Vector3, scale_mul: float = 1.0) -> void:
 	var root := Node3D.new()
 	root.position = Vector3(world_pos.x, 0, world_pos.z)
+	root.scale = Vector3(scale_mul, scale_mul, scale_mul)
 	add_child(root)
 	var beam_mat := StandardMaterial3D.new()
 	beam_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED

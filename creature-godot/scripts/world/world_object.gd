@@ -82,7 +82,7 @@ static func parse_big_house(owner_string: String) -> bool:
 static func parse_stored_vaults(owner_string: String) -> int:
 	for seg in owner_string.split("|"):
 		if seg.begins_with("vaults:"):
-			return clampi(int(seg.substr(7)), 0, 4)
+			return clampi(int(seg.substr(7)), 0, 6)
 	return 0
 
 ## {"unix": int, "by": String} from a "robbed:<unix>:<NAME>" segment.

@@ -44,6 +44,13 @@ var _menu_admin_btn: Button
 var _announce_panel: PanelContainer
 var _announce_label: Label
 var _latest_announcement: Dictionary = {}
+var _pyramid_hud: Control
+var _deposit_button: Button
+var _overdrive_button: Button
+var _upgrade_buttons: Array[Button] = []
+var _smoker_upgrade_button: Button
+var _hud_action_accum := 0.0
+const HUD_ACTION_INTERVAL := 0.2
 
 func _ready() -> void:
 	theme = preload("res://assets/themes/sc2_theme.tres")
@@ -63,6 +70,7 @@ func _ready() -> void:
 	_build_help_overlay()
 	_build_admin_panel()
 	_setup_action_buttons()
+	_mount_pyramid_hud()
 	NetworkService.announcement_received.connect(_on_announcement_received)
 	GameState.player_stats_changed.connect(_refresh_stats)
 	GameState.toast_requested.connect(_show_toast)
@@ -335,7 +343,11 @@ func _apply_safe_area() -> void:
 
 ## Keep the bottom-left region label in sync with where the player is standing.
 ## Cheap: only touches the label when the region name actually changes.
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_hud_action_accum += delta
+	if _hud_action_accum < HUD_ACTION_INTERVAL:
+		return
+	_hud_action_accum = 0.0
 	if not region_label:
 		return
 	var c = GameState.player_creature
@@ -405,6 +417,7 @@ func _update_money_buttons(c: Creature) -> void:
 		var house_text: String = c.house_special_label()
 		if special_button.text != house_text:
 			special_button.text = house_text
+	_update_pyramid_action_buttons(c)
 
 func _setup_action_buttons() -> void:
 	become_button.visible = false
@@ -431,6 +444,7 @@ func _setup_action_buttons() -> void:
 	steal_button.pressed.connect(_on_steal_pressed)
 	eat_button.pressed.connect(_on_eat_pressed)
 	house_button.pressed.connect(_on_house_pressed)
+	_add_pyramid_action_buttons()
 
 func _player_form() -> String:
 	var c = GameState.player_creature
@@ -515,6 +529,126 @@ func _on_eat_pressed() -> void:
 	if c and is_instance_valid(c) and c.has_method("eat_nearest_human"):
 		c.eat_nearest_human()
 
+
+func _mount_pyramid_hud() -> void:
+	_pyramid_hud = preload("res://scenes/ui/pyramid_hud.tscn").instantiate()
+	add_child(_pyramid_hud)
+
+
+func _make_action_button(text: String) -> Button:
+	var btn := Button.new()
+	btn.text = text
+	btn.visible = false
+	btn.focus_mode = Control.FOCUS_NONE
+	btn.custom_minimum_size = Vector2(188, 56)
+	$ActionBar.add_child(btn)
+	# Deposit / Overdrive should sit near the other carry actions, above Pop Out.
+	$ActionBar.move_child(btn, 0)
+	return btn
+
+
+func _add_pyramid_action_buttons() -> void:
+	_deposit_button = _make_action_button("Deposit")
+	_deposit_button.pressed.connect(_on_deposit_pressed)
+	_overdrive_button = _make_action_button("Overdrive")
+	_overdrive_button.pressed.connect(_on_overdrive_pressed)
+	_smoker_upgrade_button = _make_action_button("Upgrade Smoker")
+	_smoker_upgrade_button.pressed.connect(_on_smoker_upgrade_pressed)
+	for i in 3:
+		var btn := _make_action_button("Upgrade")
+		var idx := i
+		btn.pressed.connect(func() -> void: _on_personal_upgrade_pressed(idx))
+		_upgrade_buttons.append(btn)
+
+
+func _update_pyramid_action_buttons(c: Creature) -> void:
+	var can_dep := c.has_method("can_deposit_now") and c.can_deposit_now()
+	if _deposit_button:
+		if _deposit_button.visible != can_dep:
+			_deposit_button.visible = can_dep
+		if can_dep:
+			var lab := c.deposit_label()
+			if _deposit_button.text != lab:
+				_deposit_button.text = lab
+	var can_od := c.has_method("can_overdrive_now") and c.can_overdrive_now()
+	if _overdrive_button and _overdrive_button.visible != can_od:
+		_overdrive_button.visible = can_od
+	var acts: Array = c.personal_upgrade_actions() if c.has_method("personal_upgrade_actions") else []
+	for i in _upgrade_buttons.size():
+		var btn: Button = _upgrade_buttons[i]
+		if i < acts.size():
+			var lab := str(acts[i].get("label", "Upgrade"))
+			if btn.text != lab:
+				btn.text = lab
+			btn.visible = true
+			btn.set_meta("upgrade_key", str(acts[i].get("key", "")))
+		else:
+			btn.visible = false
+	var smoker: Dictionary = c.smoker_upgrade_action() if c.has_method("smoker_upgrade_action") else {}
+	if _smoker_upgrade_button:
+		var show_smoker := not smoker.is_empty()
+		_smoker_upgrade_button.visible = show_smoker
+		if show_smoker:
+			var lab := str(smoker.get("label", "Upgrade Smoker"))
+			if _smoker_upgrade_button.text != lab:
+				_smoker_upgrade_button.text = lab
+
+
+func _on_deposit_pressed() -> void:
+	GameState.note_player_input()
+	var c = GameState.player_creature
+	if c and is_instance_valid(c) and c.has_method("deposit_carried"):
+		c.deposit_carried()
+
+
+func _on_overdrive_pressed() -> void:
+	GameState.note_player_input()
+	var c = GameState.player_creature
+	if c and is_instance_valid(c) and c.has_method("start_overdrive"):
+		c.start_overdrive()
+
+
+func _on_smoker_upgrade_pressed() -> void:
+	GameState.note_player_input()
+	var c = GameState.player_creature
+	if c and is_instance_valid(c) and c.has_method("do_run_upgrade"):
+		c.do_run_upgrade("smoker")
+
+
+func _on_personal_upgrade_pressed(idx: int) -> void:
+	GameState.note_player_input()
+	if idx < 0 or idx >= _upgrade_buttons.size():
+		return
+	var btn: Button = _upgrade_buttons[idx]
+	var key := str(btn.get_meta("upgrade_key", ""))
+	var c = GameState.player_creature
+	if c and is_instance_valid(c) and c.has_method("do_run_upgrade"):
+		c.do_run_upgrade(key)
+
+
+func _on_reset_pyramid_run_pressed() -> void:
+	if not _is_admin_player():
+		return
+	var res: Dictionary = await RunManager.request_reset()
+	GameState.show_toast("Pyramid run reset" if bool(res.get("ok", false)) else "Reset failed")
+
+
+func _on_grant_charge_pressed(amount: int) -> void:
+	if not _is_admin_player():
+		return
+	var res: Dictionary = await RunManager.request_admin_grant(amount)
+	GameState.show_toast("Granted %d charge" % amount if bool(res.get("ok", false)) else "Grant failed")
+
+
+func _on_force_atm_reseed_pressed() -> void:
+	if not _is_admin_player():
+		return
+	if not NetworkService.is_online():
+		GameState.show_toast("Offline — can't force ATM reseed")
+		return
+	var n: int = await NetworkService.admin_force_atm_reseed()
+	GameState.show_toast("ATM reseed due on %d machines" % n)
+
 # ---------------------------------------------------------------------------
 # Respawn destination choice (Slice 7): shown after the death countdown when
 # the player owns a claimed safe house.
@@ -585,9 +719,14 @@ func consumes_pointer_at(screen_pos: Vector2) -> bool:
 		return true
 	if _admin_panel and _admin_panel.visible and _admin_panel.get_global_rect().has_point(screen_pos):
 		return true
-	for btn in [become_button, special_button, pop_button, pickup_button, drop_button, steal_button, eat_button, house_button]:
+	for btn in [become_button, special_button, pop_button, pickup_button, drop_button, steal_button, eat_button, house_button, _deposit_button, _overdrive_button, _smoker_upgrade_button]:
 		if btn and btn.visible and btn.get_global_rect().has_point(screen_pos):
 			return true
+	for btn in _upgrade_buttons:
+		if btn and btn.visible and btn.get_global_rect().has_point(screen_pos):
+			return true
+	if _pyramid_hud and _pyramid_hud.has_method("consumes_pointer_at") and _pyramid_hud.consumes_pointer_at(screen_pos):
+		return true
 	if _respawn_panel and _respawn_panel.visible and _respawn_panel.get_global_rect().has_point(screen_pos):
 		return true
 	return false
@@ -673,6 +812,29 @@ func _build_admin_panel() -> void:
 	reset_objects_btn.text = "reset ALL world objects"
 	reset_objects_btn.pressed.connect(_on_reset_objects_pressed)
 	root.add_child(reset_objects_btn)
+
+	var pyramid_row := HBoxContainer.new()
+	pyramid_row.add_theme_constant_override("separation", 8)
+	root.add_child(pyramid_row)
+	var reset_run_btn := Button.new()
+	reset_run_btn.text = "Reset Pyramid Run"
+	reset_run_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	reset_run_btn.pressed.connect(_on_reset_pyramid_run_pressed)
+	pyramid_row.add_child(reset_run_btn)
+	var grant80 := Button.new()
+	grant80.text = "grant 80 charge"
+	grant80.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grant80.pressed.connect(func() -> void: _on_grant_charge_pressed(80))
+	pyramid_row.add_child(grant80)
+	var grant200 := Button.new()
+	grant200.text = "grant 200 charge"
+	grant200.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grant200.pressed.connect(func() -> void: _on_grant_charge_pressed(200))
+	pyramid_row.add_child(grant200)
+	var force_atm_btn := Button.new()
+	force_atm_btn.text = "force ATM reseed due"
+	force_atm_btn.pressed.connect(_on_force_atm_reseed_pressed)
+	root.add_child(force_atm_btn)
 
 	# Broadcast an announcement to every player (popup with OK on their end).
 	var announce_row := HBoxContainer.new()
