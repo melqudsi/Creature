@@ -4,7 +4,19 @@ This is the build-by-build record of **Creature**, moved out of `README.md` on 2
 
 **Current rules and setup live in the topic docs** (`docs/gameplay-features.md`, `docs/architecture-networking.md`, `docs/build-deploy-testing.md`, and the rest of the routing table in [`_agent_index.md`](../_agent_index.md)). Later builds supersede earlier slice notes in this file — treat this as history, not the live design.
 
-The current shipped build is **`build 2026-12-01c`**.
+The current shipped build is **`build 2026-12-02a`**.
+
+## $1,000,000 8-stage overhaul, portrait HUD, and populated suburbs (`build 2026-12-02a`)
+
+Ships the live **$1,000,000** / 8-stage Power the Pyramid loop on top of `build 2026-12-01c`:
+
+- **Portrait HUD** — the **Stats** button is relabeled and pinned to the top-right so the mobile vertical layout stays clear.
+- **$1,000,000 8-stage incremental overhaul** — shared Beacon Charge caps at `$1,000,000` across 8 stages, with stage-scaled cash, vault, and crate values. Live world was reset after [`supabase/migration-million-dollar-pyramid.sql`](../supabase/migration-million-dollar-pyramid.sql).
+- **Pick 1 of 3 buffs** — each stage-up (2–8) offers a centered, gold-bordered buff picker; the choice persists in `player_upgrades`.
+- **Auto-pickup** — cash stacks are picked up automatically; combining, `money_bag`, and safe-house storage are gone.
+- **Road-safe death drop** — carried money drops on death; respawn is on the death tile (or one tile off a road) with a short traffic shield.
+- **Populated suburbs** — distinct house styles (ranch, colonial, craftsman, modern) with A-frame roofs, yard props, and **748** parked cars in driveways and along curbs (MultiMesh plus shapeshiftable Altimas/Chargers/Trucks).
+- **Full world reset** — Start New Run calls `reset_pyramid_run()` and wipes/reseeds `world_objects` from the Stage 1 seed.
 
 ## Co-op feed, stage escalation, and Blastoff finale (`build 2026-12-01c`)
 
