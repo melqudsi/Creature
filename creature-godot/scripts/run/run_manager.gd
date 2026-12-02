@@ -39,6 +39,8 @@ var _local_overdrive_end_msec := 0
 var _ingesting := false
 var local_mode := false
 var _local_notice_shown := false
+var _hot_streak_until_msec := 0
+var _hot_streak_stacks := 0
 
 
 func _ready() -> void:
@@ -80,7 +82,7 @@ func overdrive_remaining() -> float:
 
 
 func can_start_overdrive() -> bool:
-	if not available or stage < 5 or is_blastoff():
+	if not available or stage < RunDefs.OVERDRIVE_UNLOCK_STAGE or is_blastoff():
 		return false
 	if is_overdrive_active():
 		return false
@@ -102,13 +104,16 @@ func effective_smoker_interval(player: Node = null) -> float:
 		return GameConfig.SMOKER_GEN_INTERVAL_SEC
 	var interval := RunDefs.smoker_interval(smoker_tier)
 	var rank := pitmaster_bonus(player)
-	if rank <= 0:
-		return interval
-	return interval * (1.0 - RunDefs.PITMASTER_REDUCTION * float(rank))
+	if rank > 0:
+		interval *= (1.0 - RunDefs.PITMASTER_REDUCTION * float(rank))
+	if has_buff("pitmaster", player):
+		interval *= (1.0 - RunDefs.BUFF_PITMASTER_REDUCTION)
+	return interval
 
 
 func stack_bonus(player: Node = null) -> int:
-	return clampi(int(_upgrades_for(player).get("carry", 0)), 0, 2)
+	# Legacy name: Deep Pockets adds +2 cash carry.
+	return 2 if has_buff("deep_pockets", player) else 0
 
 
 func pitmaster_bonus(player: Node = null) -> int:
@@ -116,7 +121,7 @@ func pitmaster_bonus(player: Node = null) -> int:
 
 
 func vault_slot_cap(player: Node = null) -> int:
-	return RunDefs.vault_slots_for_rank(int(_upgrades_for(player).get("vault_slots", 0)))
+	return vault_carry_cap(player)
 
 
 func my_upgrade_rank(kind: String, player: Node = null) -> int:
@@ -161,7 +166,7 @@ func apply_server_row(row: Dictionary) -> void:
 			continue
 		_seen_stunts[k] = true
 		var actor := str(stunts_by.get(k, "Someone"))
-		var bonus := RunDefs.stunt_bonus(k)
+		var bonus := RunDefs.stunt_bonus(k, stage)
 		var toast := RunDefs.stunt_toast(k, actor)
 		if not toast.is_empty():
 			GameState.show_toast(toast)
@@ -207,7 +212,7 @@ func request_stunt(key: String) -> Dictionary:
 		return {"ok": false, "reason": "unavailable"}
 	if key in stunts_done:
 		return {"ok": true, "already_done": true, "applied": 0}
-	var bonus := RunDefs.stunt_bonus(key)
+	var bonus := RunDefs.stunt_bonus(key, stage)
 	if local_mode:
 		return _apply_local_charge(bonus, "stunt", _actor_name(), key)
 	return await _rpc_charge(bonus, "stunt", _actor_name(), key)
@@ -255,6 +260,11 @@ func request_reset() -> Dictionary:
 	_last_blastoff_at = ""
 	_local_overdrive_end_msec = 0
 	_overdrive_cd_until = 0
+	_hot_streak_until_msec = 0
+	_hot_streak_stacks = 0
+	if NetworkService.is_online() and NetworkService.has_method("admin_reset_world_objects"):
+		await NetworkService.admin_reset_world_objects()
+	_clear_local_run_state()
 	await apply_server_row(row)
 	return {"ok": true, "row": row}
 
@@ -266,7 +276,7 @@ func request_admin_grant(amount: int) -> Dictionary:
 func tick_fedex_cargo() -> void:
 	if not available or _cargo_inflight or is_blastoff():
 		return
-	if stage < 3 or not NetworkService.is_online():
+	if stage < RunDefs.CRATE_UNLOCK_STAGE or not NetworkService.is_online():
 		return
 	var now := int(Time.get_unix_time_from_system())
 	if cargo_next_unix > 0 and now < cargo_next_unix:
@@ -356,13 +366,19 @@ func current_objective_text(player: Node = null) -> String:
 		return "Haul your cash to the Pyramid drop-off pad"
 	match stage:
 		1:
-			return "Grab cash around Memphis & haul it to the Pyramid"
+			return "Grab cash around Memphis and haul it to the Pyramid"
 		2:
 			return "Park a smoker by houses to cook BBQ, or smash an ATM"
 		3:
-			return "Haul FedEx cargo crates from the airport  (+5 each). Autopilot unlocked!"
+			return "Ram ATMs for four cash stacks, then haul them back"
 		4:
-			return "Take the city — buses, Big Houses, and bigger hauls"
+			return "Vaults are in play — hunt them and haul one to the Pyramid"
+		5:
+			return "Grab FedEx cargo at the airport and haul it downtown"
+		6:
+			return "Become a MATA Bus or hit the Zoo — bigger hauls win"
+		7:
+			return "Tycoon hauls: stack vaults and keep the Pyramid fed"
 		_:
 			return "Become the Pyramid and fire Overdrive to finish the charge"
 
@@ -376,9 +392,10 @@ func current_goal_text() -> String:
 	if charge >= RunDefs.CHARGE_CAP:
 		return "Beacon full — Blastoff!"
 	if next >= RunDefs.CHARGE_CAP:
-		return "Charge the Beacon to 1000 for Blastoff (%d / 1000)." % charge
-	return "Stage %d — %s.  %d / %d to Stage %d." % [
-		stage, RunDefs.stage_name(stage), charge, next, mini(stage + 1, 5)
+		return "Power the Pyramid — %s left to Blastoff." % RunDefs.format_dollars(RunDefs.dollars_left(charge))
+	return "Stage %d — %s.  %s to Stage %d." % [
+		stage, RunDefs.stage_name(stage),
+		RunDefs.format_dollars(next - charge), mini(stage + 1, 8)
 	]
 
 
@@ -431,9 +448,9 @@ func next_milestone_cue() -> String:
 	var next := RunDefs.next_threshold(charge)
 	var remain := next - charge
 	if next >= RunDefs.CHARGE_CAP:
-		return "%d to Blastoff" % remain
-	var nxt_stage := mini(stage + 1, 5)
-	return "%d to Stage %d — %s" % [remain, nxt_stage, RunDefs.stage_name(nxt_stage)]
+		return "%s to Blastoff" % RunDefs.format_dollars(remain)
+	var nxt_stage := mini(stage + 1, 8)
+	return "%s to Stage %d — %s" % [RunDefs.format_dollars(remain), nxt_stage, RunDefs.stage_name(nxt_stage)]
 
 
 func _parse_iso_unix(raw: String) -> int:
@@ -527,7 +544,7 @@ func _broadcast_run_activity(prev_charge: int, prev_stage: int, prev_deposits: D
 			if not msg.is_empty():
 				city_event.emit("milestone", msg)
 	if prev_status != "blastoff" and status == "blastoff":
-		city_event.emit("blastoff", "BLASTOFF — Beacon 1000 / 1000. The mothership is here!")
+		city_event.emit("blastoff", "BLASTOFF — the Pyramid hit $1,000,000. The mothership is here!")
 
 
 func blastoff_summary() -> Dictionary:
@@ -668,49 +685,173 @@ func _rpc_charge(amount: int, source: String, actor_name: String, stunt_key: Str
 
 
 func _cleanup_after_reset() -> void:
-	var crate_ids: Array = []
-	for obj in GameState.world_objects:
-		if not is_instance_valid(obj) or obj.consumed:
-			continue
-		if str(obj.type_key) == RunDefs.TYPE_CARGO_CRATE:
-			var id := str(obj.object_id)
-			obj.consume()
-			if not id.is_empty():
-				crate_ids.append(id)
-			continue
-		if obj.has_method("apply_house_state") and int(obj.stored_vaults) > 0:
-			var owner := WorldObject.set_owner_segment(obj.owner_name, "vaults:", "vaults:0")
-			obj.owner_name = owner
-			obj.apply_house_state()
-			if not str(obj.object_id).is_empty() and NetworkService.is_online():
-				NetworkService.update_world_object(obj.object_id, {"owner_name": owner})
-	for id in crate_ids:
-		if NetworkService.is_online():
-			await NetworkService.delete_world_object(str(id))
+	_hot_streak_until_msec = 0
+	_hot_streak_stacks = 0
+	_clear_local_run_state()
 	var me = GameState.player_creature
 	if me and is_instance_valid(me) and me.has_method("pop_if_form_locked"):
 		me.pop_if_form_locked()
 
 
-func _upgrades_for(_player: Node) -> Dictionary:
+func _upgrades_for(player: Node = null) -> Dictionary:
 	if not available:
 		return {}
+	var nm := _actor_name_for(player)
+	if not nm.is_empty() and player_upgrades.has(nm):
+		var by_name = player_upgrades[nm]
+		if typeof(by_name) == TYPE_DICTIONARY:
+			return by_name
 	var uid := ""
 	if NetworkService.has_method("get_user_id"):
 		uid = str(NetworkService.get_user_id())
-	if uid.is_empty():
-		return {}
-	var upg = player_upgrades.get(uid, {})
-	if typeof(upg) == TYPE_DICTIONARY:
-		return upg
+	if not uid.is_empty() and player_upgrades.has(uid):
+		var by_uid = player_upgrades[uid]
+		if typeof(by_uid) == TYPE_DICTIONARY:
+			return by_uid
 	return {}
 
 
 func _actor_name() -> String:
-	var c = GameState.player_creature
-	if c and is_instance_valid(c):
+	return _actor_name_for(GameState.player_creature)
+
+
+func _actor_name_for(player: Node) -> String:
+	var c = player if player != null else GameState.player_creature
+	if c and is_instance_valid(c) and "creature_name" in c:
 		return str(c.creature_name).strip_edges().to_upper()
 	return ""
+
+
+func my_buffs(player: Node = null) -> Array:
+	var upg := _upgrades_for(player)
+	var raw = upg.get("buffs", [])
+	return raw if typeof(raw) == TYPE_ARRAY else []
+
+
+func has_buff(id: String, player: Node = null) -> bool:
+	return my_buffs(player).has(id)
+
+
+func picked_buff_for_stage(stage_n: int, player: Node = null) -> String:
+	var upg := _upgrades_for(player)
+	var picks = upg.get("picks", {})
+	if typeof(picks) != TYPE_DICTIONARY:
+		return ""
+	return str(picks.get(str(stage_n), "")).strip_edges()
+
+
+func pending_buff_stages(player: Node = null) -> Array[int]:
+	var out: Array[int] = []
+	if not available or is_blastoff():
+		return out
+	for s in range(2, clampi(stage, 1, 8) + 1):
+		if picked_buff_for_stage(s, player).is_empty():
+			out.append(s)
+	return out
+
+
+func cash_carry_cap(player: Node = null) -> int:
+	var cap := RunDefs.cash_carry_cap(stage if available else 1)
+	if has_buff("deep_pockets", player):
+		cap += 2
+	return cap
+
+
+func vault_carry_cap(player: Node = null, form_key: String = "") -> int:
+	if not RunDefs.vaults_unlocked(stage if available else 1):
+		return 0
+	var fk := form_key
+	if fk.is_empty() and player != null and is_instance_valid(player) and "form_key" in player:
+		fk = str(player.form_key)
+	var cap := RunDefs.vault_carry_cap(stage if available else 1, fk)
+	if has_buff("heavy_lifter", player):
+		cap += 1
+	return cap
+
+
+func magnet_mult(player: Node = null) -> float:
+	return RunDefs.MAGNET_MULT if has_buff("magnet_hands", player) else 1.0
+
+
+func move_speed_mult(player: Node = null) -> float:
+	return RunDefs.HUSTLE_SPEED_MULT if has_buff("memphis_hustle", player) else 1.0
+
+
+func deposit_reach_tiles(player: Node = null) -> float:
+	var reach := RunDefs.DEPOSIT_REACH_TILES
+	if has_buff("turbo_drop", player):
+		reach *= RunDefs.TURBO_DROP_MULT
+	return reach
+
+
+func spawn_protect_sec(player: Node = null) -> float:
+	return RunDefs.ROAD_RUNNER_PROTECT_SEC if has_buff("road_runner", player) else RunDefs.SPAWN_PROTECT_SEC
+
+
+func respawn_timer_mult(player: Node = null) -> float:
+	return RunDefs.ROAD_RUNNER_TIMER_MULT if has_buff("road_runner", player) else 1.0
+
+
+func deposit_bonus_mult(player: Node = null) -> float:
+	var m := 1.0
+	if has_buff("double_dip", player):
+		m *= RunDefs.DOUBLE_DIP_MULT
+	if has_buff("hot_streak", player) and _hot_streak_stacks > 0:
+		m *= 1.0 + minf(RunDefs.HOT_STREAK_MAX, RunDefs.HOT_STREAK_STEP * float(_hot_streak_stacks))
+	return m
+
+
+func note_hot_streak() -> void:
+	if not has_buff("hot_streak"):
+		return
+	var now := Time.get_ticks_msec()
+	if now <= _hot_streak_until_msec:
+		_hot_streak_stacks = mini(_hot_streak_stacks + 1, 5)
+	else:
+		_hot_streak_stacks = 1
+	_hot_streak_until_msec = now + int(RunDefs.HOT_STREAK_WINDOW_SEC * 1000.0)
+
+
+func request_choose_buff(buff_id: String, pick_stage: int) -> Dictionary:
+	if buff_id.is_empty() or pick_stage < 2:
+		return {"ok": false, "reason": "bad"}
+	if local_mode or not NetworkService.is_online():
+		return _apply_local_buff(buff_id, pick_stage)
+	return await _rpc_charge(pick_stage, "choose_buff", _actor_name(), buff_id)
+
+
+func _apply_local_buff(buff_id: String, pick_stage: int) -> Dictionary:
+	var nm := _actor_name()
+	if nm.is_empty():
+		return {"ok": false, "reason": "locked"}
+	var upg: Dictionary = _upgrades_for().duplicate(true)
+	var buffs: Array = upg.get("buffs", [])
+	if typeof(buffs) != TYPE_ARRAY:
+		buffs = []
+	if buffs.has(buff_id):
+		return {"ok": false, "reason": "already"}
+	var picks: Dictionary = upg.get("picks", {})
+	if typeof(picks) != TYPE_DICTIONARY:
+		picks = {}
+	if not str(picks.get(str(pick_stage), "")).is_empty():
+		return {"ok": true, "already_done": true}
+	buffs.append(buff_id)
+	picks[str(pick_stage)] = buff_id
+	upg["name"] = nm
+	upg["buffs"] = buffs
+	upg["picks"] = picks
+	player_upgrades[nm] = upg
+	run_updated.emit(last_row)
+	return {"ok": true, "buff": buff_id, "pick_stage": pick_stage}
+
+
+func _clear_local_run_state() -> void:
+	var me = GameState.player_creature
+	if me and is_instance_valid(me) and me.has_method("clear_carried_local"):
+		me.clear_carried_local()
+	var wm := GameState.world_map
+	if wm and is_instance_valid(wm) and wm.has_method("restore_retired_scenery"):
+		wm.restore_retired_scenery()
 
 
 func _idle_crate_count() -> int:

@@ -516,13 +516,9 @@ func _update_move_hint(c: Creature) -> void:
 func _update_money_buttons(c: Creature) -> void:
 	if not pickup_button or not drop_button:
 		return
-	var can_pick: bool = c.can_pick_up_now() and not c.is_dead
-	if pickup_button.visible != can_pick:
-		pickup_button.visible = can_pick
-	if can_pick:
-		var pick_text: String = c.pickup_label()
-		if pickup_button.text != pick_text:
-			pickup_button.text = pick_text
+	# Auto-pickup: the Pick Up button is retired.
+	if pickup_button.visible:
+		pickup_button.visible = false
 	var carrying: bool = c.is_carrying()
 	if drop_button.visible != carrying:
 		drop_button.visible = carrying
@@ -544,18 +540,8 @@ func _update_money_buttons(c: Creature) -> void:
 		eat_button.visible = can_eat
 	# House context action: Upgrade House / Take Vault / Rob.
 	var act: Dictionary = c.house_action() if c.has_method("house_action") else {}
-	var show_house: bool = not act.is_empty() and not c.is_dead
-	if house_button.visible != show_house:
-		house_button.visible = show_house
-	if show_house:
-		var house_label := str(act.get("label", ""))
-		if house_button.text != house_label:
-			house_button.text = house_label
-	# The house special toggles between Claim/Unclaim as state changes.
-	if c.form_key == FormDefs.HOUSE:
-		var house_text: String = c.house_special_label()
-		if special_button.text != house_text:
-			special_button.text = house_text
+	if house_button.visible:
+		house_button.visible = false
 	_update_pyramid_action_buttons(c)
 	_update_haul_hint(c)
 	_update_context_hint(c)
@@ -619,8 +605,7 @@ func _on_form_changed(form_key: String) -> void:
 			special_button.visible = true
 			special_button.text = "ΞΘΨΔ"
 		FormDefs.HOUSE:
-			special_button.visible = true
-			special_button.text = "Claim Safe House"
+			special_button.visible = false
 		FormDefs.MEMPHIS_BEAR:
 			special_button.visible = true
 			special_button.text = "Climb Tree"
@@ -738,8 +723,10 @@ func _update_haul_hint(c: Creature) -> void:
 	if not _haul_hint:
 		return
 	var tiles := c.pyramid_haul_tiles() if c.has_method("pyramid_haul_tiles") else -1
-	var stage_ok := RunManager.is_available() and RunManager.stage >= 3 and not RunManager.is_blastoff()
-	var show := stage_ok and tiles >= 0 and not (c.has_method("can_deposit_now") and c.can_deposit_now())
+	var bag_full := c.has_method("bag_status") and bool(c.bag_status().get("full", false))
+	var show := tiles >= 0 and not (c.has_method("can_deposit_now") and c.can_deposit_now())
+	if bag_full:
+		show = true
 	_haul_hint.visible = show
 	if show:
 		var lab := "Pyramid Autopilot  ·  %d tiles  ▸" % tiles

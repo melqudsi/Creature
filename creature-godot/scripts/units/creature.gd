@@ -94,6 +94,8 @@ var _burst_cd := 0.0
 var _abduct_cd := 0.0
 # Slice 7: respawn destination picked by the death-choice buttons ("" = waiting).
 var _respawn_choice := ""
+var _death_tile := Vector2.ZERO
+var _protect_left := 0.0
 # BBQ Smoker (Slice 3): smoke-cloud cooldown + parked money-generation timer.
 var _smoke_cd := 0.0
 var _smoker_gen_t := 0.0
@@ -438,9 +440,11 @@ func _process(delta: float) -> void:
 		_stop_movement()
 		return
 
+	if _protect_left > 0.0:
+		_protect_left = maxf(0.0, _protect_left - delta)
 	if is_spawning:
 		_spawn_t += delta
-		var p := clampf(_spawn_t / 1.2, 0.0, 1.0)
+		var p := clampf(_spawn_t / 1.0, 0.0, 1.0)
 		var emerge := clampf((p - 0.35) / 0.65, 0.0, 1.0)
 		scale = Vector3.ONE * maxf(0.01, _body_scale * emerge)
 		position.y = emerge * 0.1
@@ -453,7 +457,8 @@ func _process(delta: float) -> void:
 			_reset_body_pose()
 			if _move_target.x >= 0:
 				_replan_path()
-		return
+		else:
+			return
 
 	if is_asleep:
 		_breath_phase += delta
@@ -761,6 +766,8 @@ func _current_speed() -> float:
 	if FormDefs.is_vehicle(form_key) \
 			and MemphisLayout.is_road(Vector2i(int(floor(grid_pos.x)), int(floor(grid_pos.y)))):
 		mult *= ROAD_SPEED_MULT
+	if RunManager.is_available():
+		mult *= RunManager.move_speed_mult(self)
 	return GameConfig.MOVE_TILES_PER_SEC * mult
 
 ## Drop stale carried entries whose world object was freed (e.g. another client
@@ -787,14 +794,19 @@ func _pyramid_claimed() -> bool:
 
 ## Per-frame player scan: find the nearest shapeshift target (for the "Become"
 ## prompt), advance an in-progress shapeshift, and resolve client-local kills.
+func is_protected() -> bool:
+	return is_spawning or _protect_left > 0.0
+
+
 func _update_player_interactions(delta: float) -> void:
 	if is_spawning or is_dead:
 		return
 	_scan_shapeshift_target()
 	_update_shapeshift_progress(delta)
-	_resolve_contacts()
+	if not is_protected():
+		_resolve_contacts()
 	_update_smoker_economy(delta)
-	_update_big_house_deposit(delta)
+	_update_auto_pickup()
 	_update_auto_deposit()
 
 func _scan_shapeshift_target() -> void:
@@ -1241,7 +1253,7 @@ func use_special() -> void:
 		else:
 			_trigger_abduction()
 	elif form_key == FormDefs.HOUSE:
-		_toggle_house_claim()
+		GameState.show_toast("It's just a walking house. No claim, no vault.")
 	elif form_key == FormDefs.MEMPHIS_BEAR:
 		_toggle_bear_perch()
 
@@ -1377,6 +1389,8 @@ func _nearest_action_house() -> WorldObject:
 ## Context action for the house we're standing near, or {} when there is none.
 ## Drives the HUD house button: Upgrade House / Take Vault / Rob.
 func house_action() -> Dictionary:
+	# Safe houses / upgrades / robbery were removed in the $1,000,000 retune.
+	return {}
 	if not is_player or is_dead or is_spawning or is_asleep:
 		return {}
 	var obj := _nearest_action_house()
@@ -1755,43 +1769,20 @@ func pickup_label() -> String:
 ## same-tier money object (either one on the ground nearby, or a second one we're
 ## carrying), so the player knows what's about to happen.
 func drop_label() -> String:
-	if _carried.is_empty():
-		return "Drop"
-	var counts: Dictionary = {}
-	for entry in _carried:
-		var t := int(entry.get("tier", 0))
-		if t < FormDefs.TIER_STACK or t >= FormDefs.TIER_VAULT:
-			continue
-		if str(entry.get("type_key", "")) == RunDefs.TYPE_CARGO_CRATE:
-			continue
-		counts[t] = int(counts.get(t, 0)) + 1
-		if int(counts[t]) >= 2: # two carried same-tier items merge on drop
-			return "Combine → %s" % FormDefs.tier_display(t + 1)
-	var my := _world_xz()
-	for obj in GameState.world_objects:
-		if not is_instance_valid(obj) or obj.consumed or not obj.is_money():
-			continue
-		if str(obj.type_key) == RunDefs.TYPE_CARGO_CRATE:
-			continue
-		if not counts.has(obj.tier):
-			continue
-		if my.distance_to(Vector2(obj.position.x, obj.position.z)) <= MONEY_COMBINE_RADIUS:
-			return "Combine → %s" % FormDefs.tier_display(obj.tier + 1)
+	# Combining is retired — the button is always just Drop.
 	return "Drop"
 
-## Nearest idle money object within reach that this form may carry given its
-## current load. Returns null if none is eligible.
 func _nearest_pickup() -> WorldObject:
 	if not is_player or is_dead or is_spawning:
 		return null
 	var my := _world_xz()
 	var best: WorldObject = null
-	var best_d := MONEY_PICKUP_RADIUS
+	var best_d := MONEY_PICKUP_RADIUS * (RunManager.magnet_mult(self) if RunManager.is_available() else 1.0)
 	var tiers := carried_tiers()
 	for obj in GameState.world_objects:
 		if not is_instance_valid(obj) or obj.consumed or not obj.is_money():
 			continue
-		if not _carry_check(tiers, obj.tier).ok:
+		if not _carry_check(tiers, obj.tier, obj.type_key).ok:
 			continue
 		var d := my.distance_to(Vector2(obj.position.x, obj.position.z))
 		if d <= best_d:
@@ -1815,11 +1806,40 @@ func _nearest_money_any() -> WorldObject:
 	return best
 
 ## HUD "Pick Up" button: grab the nearest eligible money object.
-func pick_up_nearest() -> void:
+func _update_auto_pickup() -> void:
+	if not is_player or is_dead or is_spawning or is_asleep:
+		return
+	if _nearest_pickup() != null:
+		pick_up_nearest(true)
+
+
+func bag_status() -> Dictionary:
+	var cash_n := 0
+	var heavy_n := 0
+	for t in carried_tiers():
+		if int(t) == FormDefs.TIER_VAULT:
+			heavy_n += 1
+		elif int(t) >= FormDefs.TIER_STACK:
+			cash_n += 1
+	var cash_cap := RunManager.cash_carry_cap(self) if RunManager.is_available() else 3
+	var vault_cap := RunManager.vault_carry_cap(self, form_key) if RunManager.is_available() else 0
+	var using_heavy := heavy_n > 0
+	var cap := vault_cap if using_heavy else cash_cap
+	var have := heavy_n if using_heavy else cash_n
+	return {
+		"have": have, "cap": cap, "heavy": using_heavy,
+		"full": cap > 0 and have >= cap,
+		"label": ("Vaults: %d/%d" % [have, cap]) if using_heavy else ("Bag: %d/%d" % [have, cap]),
+	}
+
+
+func pick_up_nearest(silent: bool = false) -> void:
 	if not is_player or is_dead or is_spawning or is_asleep:
 		return
 	var obj := _nearest_pickup()
 	if obj == null:
+		if silent:
+			return
 		var near := _nearest_money_any()
 		if near and is_instance_valid(near):
 			GameState.show_toast(_carry_fail_toast(near))
@@ -1834,7 +1854,10 @@ func pick_up_nearest() -> void:
 		and prev_owner != creature_name and not creature_name.is_empty()
 	if switched:
 		obj.set_money_owner(creature_name)
-	_carried.append({"obj": obj, "id": obj.object_id, "tier": obj.tier, "type_key": obj.type_key})
+	var golden := false
+	if RunManager.is_available() and RunManager.has_buff("golden_touch", self) and randf() < RunDefs.GOLDEN_CHANCE:
+		golden = true
+	_carried.append({"obj": obj, "id": obj.object_id, "tier": obj.tier, "type_key": obj.type_key, "golden": golden})
 	obj.carried_by = NetworkService.get_user_id()
 	obj.consume() # hidden as a ground prop; now drawn as attached loot
 	if not obj.object_id.is_empty():
@@ -1843,12 +1866,20 @@ func pick_up_nearest() -> void:
 			creature_name if switched else "")
 	update_carried_display(carried_tiers())
 	GameState.loot_picked_requested.emit(position, str(obj.type_key))
+	var value := RunDefs.charge_for_type(obj.type_key, RunManager.stage if RunManager.is_available() else 1)
+	if golden:
+		value *= 2
+	var pop_col := RunDefs.money_tint(RunManager.stage if RunManager.is_available() else 1, golden)
+	GameState.money_popup_requested.emit(obj.position if is_instance_valid(obj) else position, "+%s%s" % [RunDefs.format_dollars(value), " GOLD" if golden else ""], pop_col)
 	if switched:
 		GameState.show_toast(MemphisLines.stole(creature_name, FormDefs.type_display(obj.type_key, obj.tier), prev_owner, false))
 		_broadcast_toast_event("%s snatched %s's %s!" % [creature_name, prev_owner, FormDefs.tier_display(obj.tier)])
-	else:
+	elif not silent:
 		GameState.show_toast(MemphisLines.picked_up(obj.tier, obj.type_key))
 	GameSfx.play("pickup")
+	var bag := bag_status()
+	if bool(bag.get("full", false)):
+		GameState.show_toast("Bag full — head to Pyramid!")
 
 # ---------------------------------------------------------------------------
 # Stealing from carrying players (Slice 7).
@@ -1969,7 +2000,7 @@ func _drop_all_impl() -> void:
 		dropped.append(obj)
 	_carried.clear()
 	update_carried_display([])
-	await _run_combines(dropped)
+	# Combining was removed — dropped cash and vaults stay as they are.
 
 ## Small fan-out so multiple dropped items don't stack on the exact same spot.
 func _drop_offset(index: int) -> Vector2:
@@ -2007,7 +2038,7 @@ func _revalidate_carried_for_form() -> void:
 	var overflow: Array = []
 	for entry in _carried:
 		var t := int(entry.get("tier", 0))
-		if _carry_check(kept_tiers, t).ok:
+		if _carry_check(kept_tiers, t, str(entry.get("type_key", ""))).ok:
 			kept.append(entry)
 			kept_tiers.append(t)
 		else:
@@ -2021,7 +2052,8 @@ func _revalidate_carried_for_form() -> void:
 
 ## After a drop, repeatedly merge any two same-tier idle money objects that ended
 ## up close together (Stack+Stack=Bag, Bag+Bag=Vault). Client-local authority.
-func _run_combines(dropped: Array) -> void:
+func _run_combines(_dropped: Array) -> void:
+	return
 	var guard := 0
 	while guard < 12:
 		guard += 1
@@ -2330,7 +2362,7 @@ func _descend_bear_perch() -> void:
 ## Called by the world when an explosion goes off. Applies its lethal radius to
 ## THIS player only (client-local); aliens and vehicles nearby die.
 func apply_explosion(world_pos: Vector3, radius: float) -> void:
-	if not is_player or is_dead or is_spawning:
+	if not is_player or is_dead or is_protected():
 		return
 	if not FormDefs.explosion_kills(form_key):
 		return
@@ -2359,6 +2391,7 @@ func apply_death(reason: String, exploded: bool = false, killer_name: String = "
 		if zoo_exhibit_enc == Rect2i():
 			zoo_exhibit_enc = MemphisLayout.enclosure_for_form(died_form)
 	is_dead = true
+	_death_tile = grid_pos
 	_respawn_at_zoo = FormDefs.is_zoo_animal(died_form)
 	_claimed_zoo_form = ""
 	_claimed_zoo_enc = Rect2i()
@@ -2413,30 +2446,23 @@ func apply_death(reason: String, exploded: bool = false, killer_name: String = "
 ## Safe-house owners get a destination choice (buttons in the HUD); everyone
 ## else goes straight back to The Dump.
 func _run_respawn_countdown() -> void:
-	await get_tree().create_timer(RESPAWN_DEATH_PAUSE).timeout
-	for i in RESPAWN_COUNTDOWN:
-		GameState.show_toast("Respawning in %d…" % (RESPAWN_COUNTDOWN - i))
-		await get_tree().create_timer(1.0).timeout
-	var safe := _my_safe_house()
-	if _respawn_at_zoo:
-		_respawn_at_zoo = false
-		_respawn_at(MemphisLayout.zoo_respawn_tile())
-		return
-	if safe.is_empty():
-		_respawn_at_landfill()
-		return
-	_respawn_choice = ""
-	GameState.respawn_choice_requested.emit(true)
-	var waited := 0.0
-	while _respawn_choice.is_empty() and waited < RESPAWN_CHOICE_TIMEOUT:
-		await get_tree().create_timer(0.2).timeout
-		waited += 0.2
-	GameState.respawn_choice_requested.emit(false)
-	if _respawn_choice == "safe":
-		var tile: Vector2 = safe.get("tile", GameConfig.LANDFILL_CENTER)
-		_respawn_at(GameState.free_drop_tile(tile + Vector2(1.0, 0.6)))
-	else:
-		_respawn_at_landfill()
+	var mult := RunManager.respawn_timer_mult(self) if RunManager.is_available() else 1.0
+	await get_tree().create_timer(RESPAWN_DEATH_PAUSE * mult).timeout
+	var ticks := RESPAWN_COUNTDOWN
+	if mult < 0.99:
+		ticks = maxi(2, int(round(float(RESPAWN_COUNTDOWN) * mult)))
+	for i in ticks:
+		GameState.show_toast("Respawning in %d…" % (ticks - i))
+		await get_tree().create_timer(1.0 * mult).timeout
+	_respawn_at_zoo = false
+	var blocked: Dictionary = GameState.blocked_tiles if GameState else {}
+	var tile := _death_tile
+	if tile == Vector2.ZERO:
+		tile = grid_pos
+	var ti := Vector2i(int(floor(tile.x)), int(floor(tile.y)))
+	if MemphisLayout.is_road(ti) or not MemphisLayout.is_spawn_safe(ti, blocked):
+		tile = MemphisLayout.nearest_offroad_tile(tile, blocked)
+	_respawn_at(tile)
 
 ## Called by the HUD respawn-choice buttons ("safe" or "dump").
 func choose_respawn(choice: String) -> void:
@@ -2489,6 +2515,7 @@ func _respawn_at(tile: Vector2) -> void:
 	_update_transform(true, 0.0)
 	is_spawning = true
 	_spawn_t = 0.0
+	_protect_left = RunManager.spawn_protect_sec(self) if RunManager.is_available() else RunDefs.SPAWN_PROTECT_SEC
 	if spawn_fx:
 		spawn_fx.visible = true
 	scale = Vector3(0.01, 0.01, 0.01)
@@ -2506,8 +2533,21 @@ func _schedule_object_respawn(obj: WorldObject, pos: Vector3) -> void:
 		if is_instance_valid(obj):
 			obj.respawn_at(pos))
 
-func _carry_check(carried: Array, new_tier: int) -> Dictionary:
-	return FormDefs.carry_check(form_key, carried, new_tier, RunManager.stack_bonus(self))
+func _carry_check(carried: Array, new_tier: int, type_key: String = "") -> Dictionary:
+	var stage := RunManager.stage if RunManager.is_available() else 1
+	return FormDefs.stage_carry_check(
+		carried, new_tier,
+		RunManager.cash_carry_cap(self) if RunManager.is_available() else 3,
+		RunManager.vault_carry_cap(self, form_key) if RunManager.is_available() else 0,
+		RunDefs.vaults_unlocked(stage),
+		RunDefs.crates_unlocked(stage),
+		type_key
+	)
+
+
+func clear_carried_local() -> void:
+	_carried.clear()
+	update_carried_display([])
 
 
 func _house_vault_capacity() -> int:
@@ -2590,17 +2630,16 @@ func can_deposit_now() -> bool:
 	if _deposit_charge() <= 0:
 		return false
 	var pad := Vector2(MemphisLayout.DEPOSIT_PAD_TILE)
-	return grid_pos.distance_to(pad) <= RunDefs.DEPOSIT_REACH_TILES
+	var reach := RunManager.deposit_reach_tiles(self) if RunManager.is_available() else RunDefs.DEPOSIT_REACH_TILES
+	return grid_pos.distance_to(pad) <= reach
 
 
 func deposit_label() -> String:
 	var n := _deposit_charge()
 	if n <= 0:
 		return "Deposit"
-	var shown := n * RunManager.deposit_multiplier()
-	if shown != n:
-		return "Deposit (+%d charge, 2×)" % shown
-	return "Deposit (+%d charge)" % n
+	var shown := int(round(float(n) * float(RunManager.deposit_multiplier()) * RunManager.deposit_bonus_mult(self)))
+	return "Deposit (%s)" % RunDefs.format_dollars(shown)
 
 
 func deposit_carried() -> void:
@@ -2615,10 +2654,14 @@ func deposit_carried() -> void:
 		return
 	var snapshot: Array = []
 	var ids: Array = []
+	var deposited_vault := false
 	for entry in _carried.duplicate():
 		var tk := _carried_type_key(entry)
-		if RunDefs.charge_for_type(tk) <= 0:
+		var stage := RunManager.stage if RunManager.is_available() else 1
+		if RunDefs.charge_for_type(tk, stage) <= 0:
 			continue
+		if tk == "vault":
+			deposited_vault = true
 		snapshot.append({"type_key": tk, "tier": int(entry.get("tier", 0))})
 		var id := str(entry.get("id", ""))
 		var mo: WorldObject = entry.get("obj")
@@ -2633,8 +2676,13 @@ func deposit_carried() -> void:
 	var res: Dictionary = await RunManager.request_deposit(amount, ids)
 	if bool(res.get("ok", false)):
 		var applied := int(res.get("applied", amount))
-		GameState.show_toast(MemphisLines.deposited(applied))
+		GameState.show_toast("Deposited %s" % RunDefs.format_dollars(applied))
 		GameState.deposit_burst_requested.emit(position, applied)
+		GameState.money_popup_requested.emit(position, "-%s" % RunDefs.format_dollars(applied), Color(1.0, 0.85, 0.3))
+		if RunManager.has_method("note_hot_streak"):
+			RunManager.note_hot_streak()
+		if deposited_vault:
+			RunManager.request_stunt("vault_heist")
 		_auto_deposit_armed = false
 		_deposit_busy = false
 		return
@@ -2657,8 +2705,14 @@ func deposit_carried() -> void:
 
 func _deposit_charge() -> int:
 	var total := 0
+	var stage := RunManager.stage if RunManager.is_available() else 1
 	for entry in _carried:
-		total += RunDefs.charge_for_type(_carried_type_key(entry))
+		var v := RunDefs.charge_for_type(_carried_type_key(entry), stage)
+		if bool(entry.get("golden", false)):
+			v *= 2
+		total += v
+	if total > 0 and RunManager.is_available():
+		total = int(round(float(total) * RunManager.deposit_bonus_mult(self)))
 	return total
 
 
@@ -2687,83 +2741,18 @@ func start_overdrive() -> void:
 
 
 func personal_upgrade_actions() -> Array:
-	var out: Array = []
-	if not is_player or is_dead or not RunManager.is_available() or RunManager.is_blastoff():
-		return out
-	var house := _claimed_house()
-	if house == null:
-		return out
-	if grid_pos.distance_to(Vector2(GameConfig.world_to_tile(house.position))) > 3.0:
-		return out
-	if RunManager.stage >= 2:
-		var carry_rank := RunManager.my_upgrade_rank("carry", self)
-		if carry_rank < 2:
-			out.append({"key": "carry", "cost": RunDefs.carry_upgrade_cost(carry_rank + 1), "label": str(RunDefs.UPGRADE_CARRY[carry_rank]["label"])})
-		var pit_rank := RunManager.my_upgrade_rank("pitmaster", self)
-		if pit_rank < 2:
-			out.append({"key": "pitmaster", "cost": RunDefs.pitmaster_upgrade_cost(pit_rank + 1), "label": str(RunDefs.UPGRADE_PITMASTER[pit_rank]["label"])})
-	if RunManager.stage >= 3 and house.is_big:
-		var v_rank := RunManager.my_upgrade_rank("vault_slots", self)
-		if v_rank < 2:
-			out.append({"key": "vault_slots", "cost": RunDefs.vault_upgrade_cost(v_rank + 1), "label": str(RunDefs.UPGRADE_VAULT[v_rank]["label"])})
-	return out
+	# Safe-house upgrades were removed; stage-up buffs replaced them.
+	return []
 
 
 func smoker_upgrade_action() -> Dictionary:
-	if not is_player or is_dead or not RunManager.is_available() or RunManager.is_blastoff():
-		return {}
-	var next_tier := RunManager.smoker_tier + 1
-	if next_tier > 3:
-		return {}
-	if next_tier == 2 and RunManager.stage < 2:
-		return {}
-	if next_tier == 3 and RunManager.stage < 4:
-		return {}
-	var near_smoker := form_key == FormDefs.BBQ_SMOKER
-	var near_pyramid := grid_pos.distance_to(Vector2(MemphisLayout.PYRAMID_TILE)) <= RunDefs.DEPOSIT_REACH_TILES
-	if not near_smoker and not near_pyramid:
-		return {}
-	var cost := RunDefs.smoker_upgrade_cost(next_tier)
-	return {"key": "smoker", "cost": cost, "label": "Smoker Tier %d (%d vaults)" % [next_tier, cost]}
+	# Smoker tiers are no longer purchased with vaults; use the Pitmaster buff.
+	return {}
 
 
-func do_run_upgrade(kind: String) -> void:
-	if kind.is_empty() or not RunManager.is_available():
-		return
-	var cost := 0
-	match kind:
-		"carry":
-			cost = RunDefs.carry_upgrade_cost(RunManager.my_upgrade_rank("carry", self) + 1)
-		"pitmaster":
-			cost = RunDefs.pitmaster_upgrade_cost(RunManager.my_upgrade_rank("pitmaster", self) + 1)
-		"vault_slots":
-			cost = RunDefs.vault_upgrade_cost(RunManager.my_upgrade_rank("vault_slots", self) + 1)
-		"smoker":
-			cost = RunDefs.smoker_upgrade_cost(RunManager.smoker_tier + 1)
-		_:
-			return
-	if cost <= 0:
-		return
-	var house := _claimed_house()
-	var at: Vector2 = _world_xz()
-	if house and is_instance_valid(house) and kind != "smoker":
-		at = Vector2(house.position.x, house.position.z)
-	if _count_spendable_vaults_at(at) < cost:
-		GameState.show_toast(MemphisLines.need_vaults(cost))
-		GameSfx.play("error")
-		return
-	var res: Dictionary = await RunManager.request_upgrade(kind)
-	if not bool(res.get("ok", false)):
-		var reason := str(res.get("reason", "locked"))
-		if reason == "already":
-			GameState.show_toast("Already upgraded")
-		elif reason == "blastoff":
-			GameState.show_toast("Too late — the mothership is already here")
-		else:
-			GameState.show_toast("Upgrade didn't go through")
-		return
-	await _consume_vaults_at(at, cost)
-	GameState.show_toast("Upgrade bought")
+func do_run_upgrade(_kind: String) -> void:
+	# House / smoker vault-spend upgrades are retired.
+	return
 
 
 func _claimed_house() -> WorldObject:

@@ -148,15 +148,14 @@ static func slice5_seed_objects() -> Array:
 
 ## Slice 6: every Kroger gets a lived-in parking lot — two parked Altimas and
 ## two stray shopping carts. World coordinates (lot sits just south of the box).
-## Altimas never spawn in Germantown / Collierville (suburbs rule), so those
-## Kroger lots only get carts.
+## Every Kroger lot gets two parked Altimas and two carts (including the
+## Germantown / Collierville stores — suburbs are packed with cars now).
 static func slice6_seed_objects() -> Array:
 	var out: Array = []
 	for site in MemphisLayout.KROGER_SITES:
 		var s := Vector2(site)
-		if not is_in_burbs(s):
-			out.append({"key": "altima", "tile": s + Vector2(-1, 1)})
-			out.append({"key": "altima", "tile": s + Vector2(2, 1)})
+		out.append({"key": "altima", "tile": s + Vector2(-1, 1)})
+		out.append({"key": "altima", "tile": s + Vector2(2, 1)})
 		out.append({"key": "cart", "tile": s + Vector2(0, 2)})
 		out.append({"key": "cart", "tile": s + Vector2(3, 1)})
 	return out
@@ -223,10 +222,39 @@ static func region_rect(region: String) -> Rect2i:
 	# Fallback: the central playable area.
 	return Rect2i(15, 18, 130, 90)
 
-## Germantown + Collierville: no Altima / Charger spawns out in the suburbs.
+## Historical helper: Germantown + Collierville used to ban Altima / Charger
+## spawns. The $1,000,000 retune packs those neighborhoods with parked cars
+## (decorative MultiMeshes always, plus shapeshiftable seeds on New Run).
 static func is_in_burbs(tile: Vector2) -> bool:
 	var reg := MemphisLayout.region_name(tile)
 	return reg == "Germantown" or reg == "Collierville"
+
+
+static func suburb_parked_vehicle_seed_objects() -> Array:
+	# A handful of shapeshiftable parked cars in every suburban region so
+	# cruising the burbs has Become targets. Most of the "packed with cars"
+	# look is client-side MultiMesh dressing (no DB rows).
+	var regions := ["Bartlett", "Cordova", "Germantown", "Collierville", "East Memphis", "South Memphis"]
+	var kinds := ["altima", "charger", "altima", "truck"]
+	var out: Array = []
+	var houses := MemphisLayout.house_tiles()
+	var by_region: Dictionary = {}
+	for h in houses:
+		var region := MemphisLayout.region_name(Vector2(h))
+		if region not in regions:
+			continue
+		if not by_region.has(region):
+			by_region[region] = []
+		by_region[region].append(h)
+	for region in regions:
+		var list: Array = by_region.get(region, [])
+		if list.is_empty():
+			continue
+		for i in 4:
+			var h: Vector2i = list[(i * 3 + 1) % list.size()]
+			var tile := Vector2(h) + Vector2(1 if i % 2 == 0 else -1, 1 if i < 2 else 0)
+			out.append({"key": kinds[i % kinds.size()], "tile": tile, "free": true})
+	return out
 
 # ---------------------------------------------------------------------------
 # Destroyed-prop reseeding (July 6 balance pass): a destroyed prop (exploded
@@ -241,9 +269,9 @@ const PROP_RESEED_DELAY_SEC := 30.0
 const ATM_RESEED_DELAY_SEC := 240.0
 ## Hard caps on idle, uncarried, unstored money. Top-up may never push past
 ## these; heists / combines / smokers may temporarily exceed them.
-const MONEY_STACK_WORLD_CAP := 48
-const MONEY_BAG_WORLD_CAP := 16
-const MONEY_VAULT_WORLD_CAP := 8
+const MONEY_STACK_WORLD_CAP := 90
+const MONEY_BAG_WORLD_CAP := 0  # bags removed; leftover rows are treated as cash
+const MONEY_VAULT_WORLD_CAP := 22
 
 static func reseed_delay_for_type(type_key: String) -> float:
 	return ATM_RESEED_DELAY_SEC if type_key == "atm" else PROP_RESEED_DELAY_SEC
@@ -288,7 +316,7 @@ static func money_seed_objects() -> Array:
 	var out: Array = []
 	for entry in money_spawn_regions():
 		var rect: Rect2i = entry["rect"]
-		for _i in 2:
+		for _i in 6:
 			out.append({"key": "money_stack", "tile": random_open_tile_in_rect(rect)})
 	return out
 

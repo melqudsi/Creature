@@ -46,8 +46,8 @@ const FORMS := {
 	TREE: {"display": "Tree", "speed": 0.9, "radius": 0.5, "kind": "tree", "visual": "tree"},
 	# The Pyramid does not move. The Pyramid abducts.
 	PYRAMID: {"display": "The Pyramid", "speed": 0.0, "radius": 2.2, "kind": "building", "visual": "pyramid"},
-	# A walking house. Slow, uncrushable, claimable as a personal safe house
-	# (claimed = rooted in place until unclaimed).
+	# A walking house. Slow, uncrushable, and purely a funny shapeshift —
+	# no safe-house claim, storage, or respawn perks.
 	HOUSE: {"display": "House", "speed": 0.4, "radius": 0.9, "kind": "building", "visual": "building"},
 	# Memphis Zoo predators — tiger runs at boosted-Altima speed; bear is slower
 	# but can perch on trees (creature.gd).
@@ -124,9 +124,8 @@ static func ignores_units(key: String) -> bool:
 
 static func tier_for_type(type_key: String) -> int:
 	match type_key:
-		"money_bag", "cargo_crate": return TIER_BAG
-		"vault": return TIER_VAULT
-		"money_stack": return TIER_STACK
+		"money_bag", "money_stack": return TIER_STACK
+		"vault", "cargo_crate": return TIER_VAULT
 		_: return 0
 
 static func type_display(type_key: String, tier: int = 0) -> String:
@@ -148,6 +147,40 @@ static func tier_weight(tier: int) -> float:
 		TIER_BAG: return 2.0
 		TIER_STACK: return 1.0
 		_: return 0.0
+
+## Stage-gated carry: cash and vaults/crates do not mix. leftover money_bag
+## rows count as cash; cargo crates occupy a vault slot.
+static func stage_carry_check(carried_tiers: Array, new_tier: int, cash_cap: int, vault_cap: int, vaults_on: bool, crates_on: bool, type_key: String = "") -> Dictionary:
+	var fail := func(reason: String) -> Dictionary:
+		return {"ok": false, "reason": reason}
+	var ok := {"ok": true, "reason": ""}
+	var cash_n := 0
+	var heavy_n := 0
+	for t in carried_tiers:
+		var ti := int(t)
+		if ti == TIER_VAULT:
+			heavy_n += 1
+		elif ti >= TIER_STACK:
+			cash_n += 1
+	var is_crate := type_key == "cargo_crate"
+	var is_heavy := new_tier == TIER_VAULT or is_crate
+	if is_crate and not crates_on:
+		return fail.call("FedEx crates unlock at Stage 5")
+	if is_heavy and not is_crate and not vaults_on:
+		return fail.call("Vaults unlock at Stage 4")
+	if is_heavy:
+		if cash_n > 0:
+			return fail.call("Drop your cash before hauling a vault")
+		if heavy_n >= vault_cap:
+			return fail.call("No room for another vault")
+		return ok
+	# cash (stacks; leftover bags count as cash)
+	if heavy_n > 0:
+		return fail.call("Drop heavy loot before picking up cash")
+	if cash_n >= cash_cap:
+		return fail.call("Bag is full — head to the Pyramid")
+	return ok
+
 
 ## Can this form pick up another object of `new_tier` given what's already carried?
 static func carry_check(form_key: String, carried_tiers: Array, new_tier: int, stack_bonus: int = 0) -> Dictionary:

@@ -238,6 +238,7 @@ func _poll_world_objects() -> void:
 	if _world_map and is_instance_valid(_world_map) and _world_map.has_method("sync_world_objects"):
 		_world_map.sync_world_objects(rows)
 	await _maybe_topup_money_stacks(rows)
+	await _maybe_topup_vaults(rows)
 
 ## GET all shared world objects. Returns {ok, missing, rows}; `missing` is true
 ## when the table doesn't exist yet (so the caller can degrade gracefully).
@@ -269,6 +270,7 @@ func _build_world_object_seed() -> Array:
 	out.append_array(_slice6_seed_rows())
 	out.append_array(_slice8_seed_rows())
 	out.append_array(_slice9_seed_rows())
+	out.append_array(_seed_rows_from_entries(GameConfig.suburb_parked_vehicle_seed_objects()))
 	return out
 
 func _seed_rows_from_entries(entries: Array) -> Array:
@@ -425,6 +427,8 @@ func _maybe_cleanup_landfill_junk(rows: Array) -> Array:
 ## any legacy IDLE ones parked out in the suburbs to a random open tile in the
 ## rest of Memphis (relocating instead of deleting keeps the car count).
 func _maybe_cleanup_burb_altimas(rows: Array) -> Array:
+	# Suburbs are supposed to have parked Altimas / Chargers now — leave them.
+	return rows
 	if _burb_cleanup_attempted or not _online or not _world_objects_available:
 		return rows
 	_burb_cleanup_attempted = true
@@ -454,8 +458,8 @@ func _maybe_cleanup_burb_altimas(rows: Array) -> Array:
 # ---------------------------------------------------------------------------
 
 ## Minimum idle stacks world-wide AND per region (see _maybe_topup_money_stacks).
-const MONEY_STACK_FLOOR := 36
-const MONEY_PER_REGION_FLOOR := 2
+const MONEY_STACK_FLOOR := 72
+const MONEY_PER_REGION_FLOOR := 6
 ## How often each client re-evaluates the floor.
 const MONEY_TOPUP_INTERVAL_MS := 60_000
 
@@ -531,6 +535,80 @@ func _count_idle_money_stacks(rows: Array) -> int:
 		if str(row.get("type", "")) == "money_stack" and str(row.get("state", "idle")) == "idle":
 			n += 1
 	return n
+
+
+func _count_idle_vaults(rows: Array) -> int:
+	var n := 0
+	for row in rows:
+		if typeof(row) != TYPE_DICTIONARY:
+			continue
+		if str(row.get("type", "")) == "vault" and str(row.get("state", "idle")) == "idle":
+			n += 1
+	return n
+
+
+func _count_idle_vaults_in_rect(rows: Array, rect: Rect2i) -> int:
+	var n := 0
+	for row in rows:
+		if typeof(row) != TYPE_DICTIONARY:
+			continue
+		if str(row.get("type", "")) != "vault" or str(row.get("state", "idle")) != "idle":
+			continue
+		var ti := Vector2i(int(floor(float(row.get("x", 0.0)))), int(floor(float(row.get("y", 0.0)))))
+		if rect.has_point(ti):
+			n += 1
+	return n
+
+
+## Stage 4+: keep a floor of idle vaults in the world, spread across regions
+## (including the suburbs). Never deletes existing vaults; never exceeds the cap.
+func _maybe_topup_vaults(rows: Array) -> void:
+	if not _online or not _world_objects_available:
+		return
+	if not RunManager.is_available() or not RunDefs.vaults_unlocked(RunManager.stage):
+		return
+	var now := Time.get_ticks_msec()
+	if not has_meta("_vault_topup_next_ms"):
+		set_meta("_vault_topup_next_ms", now + randi_range(20_000, 50_000))
+		return
+	if now < int(get_meta("_vault_topup_next_ms")):
+		return
+	set_meta("_vault_topup_next_ms", now + MONEY_TOPUP_INTERVAL_MS + randi_range(0, 30_000))
+	var recheck := await fetch_world_objects()
+	if not recheck.get("ok", false):
+		return
+	rows = recheck.get("rows", [])
+	var stage := RunManager.stage
+	var cap := RunDefs.vault_world_cap(stage)
+	var floor_n := RunDefs.vault_world_floor(stage)
+	if cap <= 0 or floor_n <= 0:
+		return
+	var count := _count_idle_vaults(rows)
+	if count >= cap:
+		return
+	var payload: Array = []
+	var regions := GameConfig.money_spawn_regions()
+	var per_region := maxi(1, ceili(float(floor_n) / float(maxi(1, regions.size()))))
+	for entry in regions:
+		var rect: Rect2i = entry["rect"]
+		var regional := _count_idle_vaults_in_rect(rows, rect)
+		for _i in maxi(0, per_region - regional):
+			if count + payload.size() >= cap:
+				break
+			var tile := GameConfig.random_open_tile_in_rect(rect)
+			payload.append({"type": "vault", "x": tile.x, "y": tile.y, "state": "idle"})
+	var projected := count + payload.size()
+	for _i in maxi(0, mini(floor_n, cap) - projected):
+		if count + payload.size() >= cap:
+			break
+		var tile2 := GameConfig.random_open_tile()
+		payload.append({"type": "vault", "x": tile2.x, "y": tile2.y, "state": "idle"})
+	if payload.is_empty():
+		return
+	var created := await seed_world_objects(payload)
+	if not created.is_empty():
+		_log("Vault floor: auto-seeded %d vaults (global %d, target %d, cap %d)" \
+			% [created.size(), count, floor_n, cap])
 
 func _note_seed_types(rows: Array, found: Dictionary) -> Dictionary:
 	for row in rows:

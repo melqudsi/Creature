@@ -21,6 +21,11 @@ var _bar_flash_tween: Tween
 var _streak := 0
 var _streak_until_msec := 0
 var _hype_pulse := 0.0
+var _bag_pill: Label
+var _bag_pulse := 0.0
+var _buff_overlay: ColorRect
+var _buff_stage := 0
+var _buff_busy := false
 const FEED_MAX := 4
 const FEED_LIFE := 6.5
 
@@ -60,6 +65,10 @@ func _ready() -> void:
 	_build_milestone()
 	_build_stats()
 	_build_feed()
+	_build_bag_pill()
+	_build_buff_modal()
+	if RunManager.has_signal("stage_changed") and not RunManager.stage_changed.is_connected(_on_stage_changed):
+		RunManager.stage_changed.connect(_on_stage_changed)
 	_bind_announce_button()
 	_layout_hud()
 	resized.connect(_on_hud_resized)
@@ -90,10 +99,14 @@ func _process(delta: float) -> void:
 	_tick_feed(delta)
 	if _stats_panel and _stats_panel.visible:
 		_refresh_stats_panel()
-	# Stage 5 / Overdrive / Blastoff: subtle gold pulse on the charge bar fill.
-	if _bar and RunManager.is_available() and (RunManager.stage >= 5 or RunManager.is_blastoff()):
+	# Late stages / Overdrive / Blastoff: subtle gold pulse on the fill.
+	if _bar and RunManager.is_available() and (RunManager.stage >= 7 or RunManager.is_blastoff()):
 		var pulse := 0.5 + 0.5 * sin(_hype_pulse * (4.0 if RunManager.is_overdrive_active() or RunManager.is_blastoff() else 2.2))
 		_apply_bar_style(Color(0.95, 0.72, 0.18, 0.95).lerp(Color(1.0, 0.95, 0.55, 1.0), pulse * 0.55))
+	_refresh_bag_pill(true)
+	if _buff_overlay and not _buff_overlay.visible:
+		_maybe_show_pending_buff()
+	_set_buff_chrome_hidden(_buff_overlay != null and _buff_overlay.visible)
 
 
 func consumes_pointer_at(screen_pos: Vector2) -> bool:
@@ -102,6 +115,8 @@ func consumes_pointer_at(screen_pos: Vector2) -> bool:
 	if _stats_btn and _stats_btn.visible and _stats_btn.get_global_rect().has_point(screen_pos):
 		return true
 	if _stats_panel and _stats_panel.visible and _stats_panel.get_global_rect().has_point(screen_pos):
+		return true
+	if _buff_overlay and _buff_overlay.visible and _buff_overlay.get_global_rect().has_point(screen_pos):
 		return true
 	return false
 
@@ -122,6 +137,8 @@ func _on_blastoff(_row: Dictionary) -> void:
 func _on_run_reset(_row: Dictionary) -> void:
 	if _recap:
 		_recap.visible = false
+	if _buff_overlay:
+		_buff_overlay.visible = false
 	_streak = 0
 	_clear_feed()
 	if _stats_panel:
@@ -165,6 +182,7 @@ func _refresh() -> void:
 			_stats_panel.visible = false
 		return
 	if _bar:
+		_bar.max_value = float(RunDefs.CHARGE_CAP)
 		var target := float(RunManager.charge)
 		if absf(_bar.value - target) > 0.05:
 			var tw := create_tween()
@@ -172,15 +190,15 @@ func _refresh() -> void:
 		else:
 			_bar.value = target
 	if _label:
-		var stage_txt := "Stage %d — %s" % [RunManager.stage, RunDefs.stage_name(RunManager.stage)]
+		var left := RunDefs.dollars_left(RunManager.charge)
+		var stage_txt := "Stage %d" % RunManager.stage
 		if RunManager.is_blastoff():
-			stage_txt = "BLASTOFF"
-		var suffix := "  (local)" if RunManager.local_mode else ""
-		# Portrait: drop the "Beacon Charge" prefix so the stage name stays readable.
-		if _is_narrow():
-			_label.text = "%d / %d    %s%s" % [RunManager.charge, RunDefs.CHARGE_CAP, stage_txt, suffix]
+			_label.text = "$0  ·  BLASTOFF"
 		else:
-			_label.text = "Beacon Charge  %d / %d    %s%s" % [RunManager.charge, RunDefs.CHARGE_CAP, stage_txt, suffix]
+			_label.text = "%s left  ·  %s" % [RunDefs.format_dollars(left), stage_txt]
+		if RunManager.local_mode:
+			_label.text += "  (local)"
+	_refresh_bag_pill()
 	if _goal:
 		var obj_txt := RunManager.current_objective_text()
 		if not obj_txt.is_empty():
@@ -223,6 +241,9 @@ func _refresh_overdrive() -> void:
 func _show_recap() -> void:
 	if not _recap:
 		return
+	if _buff_overlay:
+		_buff_overlay.visible = false
+	_set_buff_chrome_hidden(false)
 	if _stats_panel:
 		_stats_panel.visible = false
 	var s: Dictionary = RunManager.blastoff_summary()
@@ -233,7 +254,7 @@ func _show_recap() -> void:
 		elapsed = RunManager.run_elapsed_sec()
 	if elapsed > 0:
 		lines.append("Run time  %s" % _fmt_duration(elapsed))
-	lines.append("Beacon charged to 1000. The mothership is here.")
+	lines.append("The Pyramid hit $1,000,000. The mothership is here.")
 	var ranked: Array = RunManager.contributors_ranked() if RunManager.has_method("contributors_ranked") else []
 	if ranked.is_empty():
 		lines.append("Contributors: nobody banked charge this run.")
@@ -245,7 +266,7 @@ func _show_recap() -> void:
 			if i > 5:
 				break
 			var crown := "  MVP" if i == 1 else ""
-			lines.append("  %d. %s   %d  (%d%%%s)" % [i, str(row["name"]), int(row["charge"]), int(row["pct"]), crown])
+			lines.append("  %d. %s   %s  (%d%%%s)" % [i, str(row["name"]), RunDefs.format_dollars(int(row["charge"])), int(row["pct"]), crown])
 	var unlucky := str(s.get("unlucky", ""))
 	if not unlucky.is_empty() and int(s.get("unlucky_deaths", 0)) > 0:
 		lines.append("Most deaths: %s (%d)" % [unlucky, int(s.get("unlucky_deaths", 0))])
@@ -395,13 +416,20 @@ func _layout_hud() -> void:
 		_goal.offset_right = minf(260.0, bar_half + 40.0)
 		_goal.offset_top = 122.0
 		_goal.offset_bottom = 146.0
+	if _bag_pill:
+		_bag_pill.anchor_left = 0.5
+		_bag_pill.anchor_right = 0.5
+		_bag_pill.offset_left = -110.0
+		_bag_pill.offset_right = 110.0
+		_bag_pill.offset_top = 146.0
+		_bag_pill.offset_bottom = 168.0
 	if _overdrive:
 		_overdrive.anchor_left = 0.5
 		_overdrive.anchor_right = 0.5
 		_overdrive.offset_left = -200.0
 		_overdrive.offset_right = 200.0
-		_overdrive.offset_top = 148.0
-		_overdrive.offset_bottom = 168.0
+		_overdrive.offset_top = 170.0
+		_overdrive.offset_bottom = 190.0
 	# Stats lives in the top-right header row (same band as the ? button),
 	# never under the Beacon bar or in the playfield. If the megaphone is
 	# showing, sit just to its left.
@@ -426,7 +454,7 @@ func _layout_hud() -> void:
 		_stats_panel.anchor_bottom = 0.0
 		var pw := minf(320.0, maxf(220.0, vw * 0.46))
 		# Drop below the Beacon cluster so the panel never covers the bar.
-		var cluster_bottom := 168.0 if (_overdrive and _overdrive.visible) else 150.0
+		var cluster_bottom := 190.0 if (_overdrive and _overdrive.visible) else 172.0
 		_stats_panel.offset_left = -12.0 - pw
 		_stats_panel.offset_right = -12.0
 		_stats_panel.offset_top = cluster_bottom
@@ -446,12 +474,12 @@ func _layout_hud() -> void:
 		_feed_box.anchor_right = 0.0
 		_feed_box.anchor_bottom = 0.0
 		_feed_box.offset_left = 12.0
-		_feed_box.offset_top = 176.0
+		_feed_box.offset_top = 198.0
 		var feed_w := minf(300.0, maxf(188.0, vw * 0.40))
 		if narrow:
 			feed_w = minf(240.0, maxf(180.0, vw * 0.36))
 		_feed_box.offset_right = 12.0 + feed_w
-		_feed_box.offset_bottom = 176.0 + 200.0
+		_feed_box.offset_bottom = 198.0 + 200.0
 
 
 func _toggle_stats() -> void:
@@ -471,9 +499,9 @@ func _refresh_stats_panel() -> void:
 	var stage_txt := "Blastoff" if RunManager.is_blastoff() else "Stage %d — %s" % [RunManager.stage, RunDefs.stage_name(RunManager.stage)]
 	lines.append("Run #%d   %s" % [RunManager.run_number, stage_txt])
 	if elapsed > 0:
-		lines.append("Time  %s    Charge  %d / %d" % [_fmt_duration(elapsed), RunManager.charge, RunDefs.CHARGE_CAP])
+		lines.append("Time  %s    %s left" % [_fmt_duration(elapsed), RunDefs.format_dollars(RunDefs.dollars_left(RunManager.charge))])
 	else:
-		lines.append("Charge  %d / %d" % [RunManager.charge, RunDefs.CHARGE_CAP])
+		lines.append("%s left of $1,000,000" % RunDefs.format_dollars(RunDefs.dollars_left(RunManager.charge)))
 	var cue := RunManager.next_milestone_cue() if RunManager.has_method("next_milestone_cue") else ""
 	if not cue.is_empty() and not RunManager.is_blastoff():
 		lines.append(cue)
@@ -489,7 +517,7 @@ func _refresh_stats_panel() -> void:
 			if i > 8:
 				break
 			var crown := "  MVP" if i == 1 else ""
-			lines.append("%d.  %s    %d  (%d%%%s)" % [i, str(row["name"]), int(row["charge"]), int(row["pct"]), crown])
+			lines.append("%d.  %s    %s  (%d%%%s)" % [i, str(row["name"]), RunDefs.format_dollars(int(row["charge"])), int(row["pct"]), crown])
 	_stats_body.text = "\n".join(lines)
 
 
@@ -635,3 +663,149 @@ func preview_recap_for_playtest() -> void:
 func hide_recap_for_playtest() -> void:
 	if _recap:
 		_recap.visible = false
+
+
+func _build_bag_pill() -> void:
+	_bag_pill = Label.new()
+	_bag_pill.name = "BagPill"
+	_bag_pill.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_bag_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_bag_pill.add_theme_font_size_override("font_size", 14)
+	_bag_pill.add_theme_color_override("font_color", Color(0.95, 0.95, 0.9))
+	_bag_pill.add_theme_color_override("font_outline_color", Color(0.04, 0.04, 0.07, 0.95))
+	_bag_pill.add_theme_constant_override("outline_size", 5)
+	_bag_pill.text = "Bag: 0/3"
+	add_child(_bag_pill)
+
+
+func _refresh_bag_pill(from_process: bool = false) -> void:
+	if _bag_pill == null:
+		return
+	var c = GameState.player_creature
+	if c == null or not is_instance_valid(c) or not c.has_method("bag_status"):
+		_bag_pill.visible = false
+		return
+	var bag: Dictionary = c.bag_status()
+	_bag_pill.visible = true
+	var full := bool(bag.get("full", false))
+	if full:
+		_bag_pill.text = "Bag full — head to Pyramid!"
+		if from_process:
+			_bag_pulse += 0.08
+			var pulse := 0.55 + 0.45 * sin(_bag_pulse * 6.0)
+			_bag_pill.add_theme_color_override("font_color", Color(1.0, 0.85, 0.3).lerp(Color(1, 1, 1), pulse))
+	else:
+		_bag_pill.text = str(bag.get("label", "Bag: 0/3"))
+		_bag_pill.add_theme_color_override("font_color", Color(0.95, 0.95, 0.9))
+
+
+func _on_stage_changed(stage: int, previous: int) -> void:
+	if stage > previous and stage >= 2:
+		_maybe_show_pending_buff()
+
+
+func _build_buff_modal() -> void:
+	_buff_overlay = ColorRect.new()
+	_buff_overlay.name = "BuffModal"
+	_buff_overlay.color = Color(0.02, 0.03, 0.06, 0.88)
+	_buff_overlay.visible = false
+	_buff_overlay.z_index = 80
+	_buff_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_buff_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(_buff_overlay)
+
+
+func _maybe_show_pending_buff() -> void:
+	if _buff_overlay == null or _buff_overlay.visible or _buff_busy:
+		return
+	if not RunManager.is_available() or RunManager.is_blastoff():
+		return
+	if _recap and _recap.visible:
+		return
+	var pending: Array = RunManager.pending_buff_stages() if RunManager.has_method("pending_buff_stages") else []
+	if pending.is_empty():
+		return
+	_show_buff_modal(int(pending[0]))
+
+
+func _show_buff_modal(stage_n: int) -> void:
+	_buff_stage = stage_n
+	for ch in _buff_overlay.get_children():
+		ch.queue_free()
+	var wrap := VBoxContainer.new()
+	wrap.set_anchors_preset(Control.PRESET_FULL_RECT)
+	wrap.offset_left = 16
+	wrap.offset_right = -16
+	wrap.offset_top = 64
+	wrap.offset_bottom = -24
+	wrap.add_theme_constant_override("separation", 10)
+	_buff_overlay.add_child(wrap)
+	var title := Label.new()
+	title.text = "STAGE %d UNLOCKED!\nPick 1 Buff" % stage_n
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	title.add_theme_font_size_override("font_size", 22)
+	title.add_theme_color_override("font_color", Color(1.0, 0.9, 0.45))
+	title.add_theme_color_override("font_outline_color", Color(0.04, 0.04, 0.07, 0.95))
+	title.add_theme_constant_override("outline_size", 6)
+	wrap.add_child(title)
+	var sub := Label.new()
+	sub.text = "Stage %d — %s" % [stage_n, RunDefs.stage_name(stage_n)]
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub.add_theme_font_size_override("font_size", 14)
+	sub.add_theme_color_override("font_color", Color(0.9, 0.88, 0.8))
+	wrap.add_child(sub)
+	var owned: Array = RunManager.my_buffs() if RunManager.has_method("my_buffs") else []
+	var offers: Array = RunDefs.offer_buffs(owned, stage_n, RunManager.run_number, RunManager._actor_name() if RunManager.has_method("_actor_name") else "")
+	if offers.is_empty():
+		_buff_overlay.visible = false
+		return
+	for id in offers:
+		var btn := Button.new()
+		btn.focus_mode = Control.FOCUS_NONE
+		btn.custom_minimum_size = Vector2(0, 92)
+		btn.text = "%s\n%s" % [RunDefs.buff_title(str(id)), RunDefs.buff_effect(str(id))]
+		btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		btn.add_theme_font_size_override("font_size", 16)
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(0.08, 0.1, 0.16, 0.96)
+		sb.border_color = Color(0.95, 0.82, 0.35, 0.9)
+		sb.set_border_width_all(2)
+		sb.set_corner_radius_all(12)
+		sb.content_margin_left = 12
+		sb.content_margin_right = 12
+		sb.content_margin_top = 10
+		sb.content_margin_bottom = 10
+		btn.add_theme_stylebox_override("normal", sb)
+		var sbh := sb.duplicate()
+		sbh.bg_color = Color(0.16, 0.14, 0.08, 0.98)
+		btn.add_theme_stylebox_override("hover", sbh)
+		btn.add_theme_stylebox_override("pressed", sbh)
+		var buff_id := str(id)
+		btn.pressed.connect(_on_buff_picked.bind(buff_id, stage_n))
+		wrap.add_child(btn)
+	_buff_overlay.visible = true
+
+
+func _on_buff_picked(buff_id: String, stage_n: int) -> void:
+	if _buff_busy:
+		return
+	_buff_busy = true
+	var res: Dictionary = await RunManager.request_choose_buff(buff_id, stage_n)
+	_buff_busy = false
+	if bool(res.get("ok", false)):
+		GameState.show_toast("%s — %s" % [RunDefs.buff_title(buff_id), RunDefs.buff_effect(buff_id)])
+		_buff_overlay.visible = false
+		# If the city skipped ahead, offer the next missed pick.
+		_maybe_show_pending_buff()
+	else:
+		GameState.show_toast("Couldn't take that buff — try another.")
+
+
+func _set_buff_chrome_hidden(hidden: bool) -> void:
+	for n in [_label, _bar, _milestone, _bag_pill, _overdrive, _feed_box]:
+		if n:
+			n.visible = not hidden
+	if hidden:
+		return
+	_refresh()

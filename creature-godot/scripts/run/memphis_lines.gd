@@ -221,7 +221,7 @@ static func stunt(key: String, actor: String) -> String:
 		"first_atm":
 			return pick([
 				"%s just knocked up an ATM and it had triplets. Bags everywhere." % n,
-				"%s rammed an ATM like it owed child support. Cash baby shower incoming." % n,
+				"%s rammed an ATM like it owed child support. Cash stacks everywhere." % n,
 				"%s made an ATM climax all over the sidewalk. The bank is crying." % n,
 			])
 		"human_eaten":
@@ -241,6 +241,12 @@ static func stunt(key: String, actor: String) -> String:
 				"The pothole won, and %s forwarded the victim's dignity to the Beacon." % n,
 				"%s let a Lamar Avenue crater do the dirty work. 15 charge, no remorse." % n,
 				"Memphis infrastructure just catch-wrestled a car for %s. The city finally did something right." % n,
+			])
+		"vault_heist":
+			return pick([
+				"%s just banked the run's first vault. The Pyramid sat up a little straighter." % n,
+				"%s dropped a vault on the pad and the Beacon actually noticed." % n,
+				"First vault of the run, courtesy of %s. Heavy money, heavier vibes." % n,
 			])
 		"house_robbed":
 			return pick([
@@ -279,18 +285,33 @@ static func stage_up(stage: int) -> String:
 			])
 		3:
 			return pick([
-				"Stage 3 — Heavy Haul. Pyramid Autopilot unlocked — FedEx crates, Trucks, and bigger sins.",
-				"Stage 3 — Heavy Haul. Autopilot to the Pyramid is live. Go steal a Truck and a crate.",
+				"Stage 3 — ATM Bandits. Ram every machine in town. Four cash stacks a pop.",
+				"Stage 3 — ATM Bandits. The banks of Memphis just became a piñata circuit.",
 			])
 		4:
 			return pick([
-				"Stage 4 — City Takeover. Buses, Big Houses, zoo chaos. Memphis is your playground.",
-				"Stage 4 — City Takeover. Hop a MATA bus and start collecting sins like souvenir spoons.",
+				"Stage 4 — Heavy Hauler. Vaults are loose in the world. Steal a Truck and get rich.",
+				"Stage 4 — Heavy Hauler. Random vaults, bigger bags, and a Truck with your name on it.",
 			])
 		5:
 			return pick([
-				"Stage 5 — Mothership Online. Become the Pyramid, fire Overdrive, finish the damn charge.",
-				"Stage 5 — Mothership Online. Put the building on and bring this city to its knees.",
+				"Stage 5 — Airport Express. FedEx crates at the airport are worth a serious haul.",
+				"Stage 5 — Airport Express. Go south, grab cargo, don't die on Winchester.",
+			])
+		6:
+			return pick([
+				"Stage 6 — MATA Takeover. Buses, tigers, bears. The city is yours.",
+				"Stage 6 — MATA Takeover. Hop a bus or hit the zoo. Memphis is a playground again.",
+			])
+		7:
+			return pick([
+				"Stage 7 — Memphis Tycoons. Fat vaults, fatter hauls. Keep the Pyramid fed.",
+				"Stage 7 — Memphis Tycoons. You look expensive. Try to stay that way.",
+			])
+		8:
+			return pick([
+				"Stage 8 — Mothership Overdrive. Become the Pyramid, fire Overdrive, finish the damn charge.",
+				"Stage 8 — Mothership Overdrive. Put the building on and bring this city to its knees.",
 			])
 		_:
 			return "Stage %d — %s." % [stage, RunDefs.stage_name(stage)]

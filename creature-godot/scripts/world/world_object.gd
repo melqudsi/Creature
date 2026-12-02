@@ -175,7 +175,10 @@ func _build_visual() -> void:
 	# The label was among the freed children (queue_free is deferred, so the
 	# reference still looks valid) — drop it so the refresh builds a new one.
 	_owner_label = null
-	add_child(ObjectMesh.build(visual, _tint))
+	var seed := int(floor(spawn_tile.x)) * 73856093 + int(floor(spawn_tile.y)) * 19349663
+	if is_money() and RunManager.is_available():
+		_tint = RunDefs.vault_tint(RunManager.stage) if type_key == "vault" else RunDefs.money_tint(RunManager.stage)
+	add_child(ObjectMesh.build(visual, _tint, seed))
 	_refresh_owner_label()
 	if type_key == "atm":
 		_apply_atm_screen()
@@ -301,6 +304,13 @@ func _apply_atm_screen() -> void:
 		mat.emission = Color(0.15, 1.0, 0.45)
 		mat.emission_energy_multiplier = 1.4
 	screen.material_override = mat
+
+
+func apply_stage_tint(stage: int = 1, golden: bool = false) -> void:
+	if not is_money():
+		return
+	_tint = RunDefs.vault_tint(stage, golden) if type_key == "vault" else RunDefs.money_tint(stage, golden)
+	_build_visual()
 
 
 func consume() -> void:

@@ -9,7 +9,11 @@ extends RefCounted
 ## Body node or a WorldObject. `tint` is used where a form should reflect the
 ## player's chosen color (currently only the alien, drawn elsewhere).
 
-static func build(visual: String, tint: Color = Color(0.6, 0.6, 0.6)) -> Node3D:
+static func house_style_from_seed(seed: int) -> int:
+	return 0 if seed == 0 else absi(seed) % 4
+
+
+static func build(visual: String, tint: Color = Color(0.6, 0.6, 0.6), seed: int = 0) -> Node3D:
 	match visual:
 		"altima":
 			return _build_altima()
@@ -36,17 +40,17 @@ static func build(visual: String, tint: Color = Color(0.6, 0.6, 0.6)) -> Node3D:
 		"atm":
 			return _build_atm()
 		"money_stack":
-			return _build_money_stack()
+			return _build_money_stack(tint)
 		"money_bag":
-			return _build_money_bag()
+			return _build_money_stack(tint)
 		"cargo_crate":
 			return _build_cargo_crate()
 		"vault":
-			return _build_vault()
+			return _build_vault(tint)
 		"cone":
 			return _build_cone()
 		"building":
-			return _build_building()
+			return _build_suburban_house(house_style_from_seed(seed))
 		"big_house":
 			return _build_big_house()
 		"campus":
@@ -238,66 +242,341 @@ static func _build_cone() -> Node3D:
 	return root
 
 static func _build_building() -> Node3D:
-	var root := Node3D.new()
-	var wall := _mat(Color.from_hsv(randf_range(0.05, 0.12), 0.28, 0.78), 0.88)
-	var base_mesh := BoxMesh.new()
-	base_mesh.size = Vector3(1.45, 0.85, 1.25)
-	root.add_child(_mesh_node(base_mesh, wall, Vector3(0, 0.425, 0)))
-	var roof_mesh := BoxMesh.new()
-	roof_mesh.size = Vector3(1.75, 0.18, 1.5)
-	root.add_child(_mesh_node(roof_mesh, _mat(Color(0.44, 0.12, 0.08), 0.72), Vector3(0, 0.95, 0)))
-	# Light eave trim so the roofline pops.
-	var eave := BoxMesh.new()
-	eave.size = Vector3(1.8, 0.05, 1.55)
-	root.add_child(_mesh_node(eave, _mat(Color(0.92, 0.9, 0.84), 0.8), Vector3(0, 0.88, 0)))
-	var chimney_mesh := BoxMesh.new()
-	chimney_mesh.size = Vector3(0.18, 0.4, 0.18)
-	root.add_child(_mesh_node(chimney_mesh, _mat(Color(0.22, 0.12, 0.1)), Vector3(0.42, 1.2, 0.22)))
-	var cap := BoxMesh.new()
-	cap.size = Vector3(0.24, 0.05, 0.24)
-	root.add_child(_mesh_node(cap, _mat(Color(0.18, 0.1, 0.08)), Vector3(0.42, 1.42, 0.22)))
-	# Porch slab in front of the door.
-	var porch := BoxMesh.new()
-	porch.size = Vector3(0.7, 0.07, 0.28)
-	root.add_child(_mesh_node(porch, _mat(Color(0.42, 0.32, 0.22), 0.85), Vector3(0, 0.04, -0.76)))
-	var door_mesh := BoxMesh.new()
-	door_mesh.size = Vector3(0.28, 0.45, 0.04)
-	root.add_child(_mesh_node(door_mesh, _mat(Color(0.23, 0.13, 0.07)), Vector3(0, 0.225, -0.65)))
-	var knob := SphereMesh.new()
-	knob.radius = 0.02
-	knob.height = 0.04
-	root.add_child(_mesh_node(knob, _mat(Color(0.85, 0.7, 0.3), 0.3, 0.7), Vector3(0.09, 0.22, -0.68)))
-	# Warm window panes flanking the door.
+	return _build_suburban_house(0)
+
+
+static func _build_suburban_house(style: int) -> Node3D:
+	match clampi(style, 0, 3):
+		1:
+			return _build_house_colonial()
+		2:
+			return _build_house_craftsman()
+		3:
+			return _build_house_modern()
+		_:
+			return _build_house_ranch()
+
+
+static func _house_pane_mat() -> StandardMaterial3D:
 	var pane_mat := _mat(Color(1.0, 0.88, 0.45), 0.35)
 	pane_mat.emission_enabled = true
 	pane_mat.emission = Color(1.0, 0.82, 0.35)
-	pane_mat.emission_energy_multiplier = 0.7
-	for x in [-0.42, 0.42]:
-		var frame := BoxMesh.new()
-		frame.size = Vector3(0.28, 0.3, 0.03)
-		root.add_child(_mesh_node(frame, _mat(Color(0.9, 0.88, 0.82), 0.8), Vector3(x, 0.5, -0.64)))
-		var pane := BoxMesh.new()
-		pane.size = Vector3(0.22, 0.24, 0.025)
-		root.add_child(_mesh_node(pane, pane_mat, Vector3(x, 0.5, -0.655)))
-	# Hidden until the house is claimed — a warm yard lamp so safe houses pop.
-	var lamp := Node3D.new()
-	lamp.name = "ClaimLamp"
-	lamp.visible = false
+	pane_mat.emission_energy_multiplier = 0.55
+	return pane_mat
+
+
+static func _add_window(root: Node3D, pos: Vector3, w: float, h: float, pane_mat: StandardMaterial3D, trim: Color) -> void:
+	var frame := BoxMesh.new()
+	frame.size = Vector3(w, h, 0.03)
+	root.add_child(_mesh_node(frame, _mat(trim, 0.8), pos))
+	var pane := BoxMesh.new()
+	pane.size = Vector3(w - 0.06, h - 0.06, 0.025)
+	root.add_child(_mesh_node(pane, pane_mat, pos + Vector3(0, 0, -0.012)))
+
+
+## 1. Brick Ranch — warm terracotta brick, charcoal hipped roof, front porch, white trim.
+static func _build_house_ranch() -> Node3D:
+	var root := Node3D.new()
+	var brick := _mat(Color(0.62, 0.28, 0.18), 0.9)
+	var trim := Color(0.93, 0.91, 0.86)
+	var pane := _house_pane_mat()
+	var body := BoxMesh.new()
+	body.size = Vector3(1.7, 0.78, 1.15)
+	root.add_child(_mesh_node(body, brick, Vector3(0, 0.39, 0)))
+	var roof := BoxMesh.new()
+	roof.size = Vector3(1.95, 0.16, 1.38)
+	root.add_child(_mesh_node(roof, _mat(Color(0.18, 0.18, 0.2), 0.72), Vector3(0, 0.90, 0)))
+	var eave := BoxMesh.new()
+	eave.size = Vector3(2.0, 0.04, 1.42)
+	root.add_child(_mesh_node(eave, _mat(trim, 0.8), Vector3(0, 0.82, 0)))
+	var porch := BoxMesh.new()
+	porch.size = Vector3(0.9, 0.07, 0.32)
+	root.add_child(_mesh_node(porch, _mat(Color(0.42, 0.32, 0.22), 0.85), Vector3(0, 0.04, -0.72)))
 	var post := BoxMesh.new()
-	post.size = Vector3(0.06, 0.7, 0.06)
-	lamp.add_child(_mesh_node(post, _mat(Color(0.25, 0.2, 0.15)), Vector3(0.7, 0.35, -0.55)))
-	var bulb_mesh := SphereMesh.new()
-	bulb_mesh.radius = 0.07
-	bulb_mesh.height = 0.14
-	var bulb_mat := _mat(Color(1.0, 0.85, 0.4), 0.3)
-	bulb_mat.emission_enabled = true
-	bulb_mat.emission = Color(1.0, 0.8, 0.35)
-	bulb_mat.emission_energy_multiplier = 1.6
-	lamp.add_child(_mesh_node(bulb_mesh, bulb_mat, Vector3(0.7, 0.75, -0.55)))
-	root.add_child(lamp)
-	# No random rotation: houses are snapped to face south or east by the
-	# spawner so the door (and Big House windows) always face the camera.
+	post.size = Vector3(0.06, 0.42, 0.06)
+	root.add_child(_mesh_node(post, _mat(trim, 0.8), Vector3(-0.38, 0.28, -0.82)))
+	root.add_child(_mesh_node(post, _mat(trim, 0.8), Vector3(0.38, 0.28, -0.82)))
+	var door := BoxMesh.new()
+	door.size = Vector3(0.26, 0.44, 0.04)
+	root.add_child(_mesh_node(door, _mat(Color(0.22, 0.12, 0.08)), Vector3(0, 0.28, -0.59)))
+	_add_window(root, Vector3(-0.52, 0.46, -0.58), 0.32, 0.28, pane, trim)
+	_add_window(root, Vector3(0.52, 0.46, -0.58), 0.32, 0.28, pane, trim)
+	var chim := BoxMesh.new()
+	chim.size = Vector3(0.16, 0.32, 0.16)
+	root.add_child(_mesh_node(chim, brick, Vector3(0.55, 1.12, 0.15)))
 	return root
+
+
+## 2. Two-Story Colonial — cream/pale-blue siding, garage door, shutters, steep gable.
+static func _build_house_colonial() -> Node3D:
+	var root := Node3D.new()
+	var siding := _mat(Color(0.78, 0.84, 0.90), 0.88)
+	var trim := Color(0.95, 0.95, 0.93)
+	var pane := _house_pane_mat()
+	var body := BoxMesh.new()
+	body.size = Vector3(1.35, 1.35, 1.1)
+	root.add_child(_mesh_node(body, siding, Vector3(-0.2, 0.675, 0)))
+	var garage := BoxMesh.new()
+	garage.size = Vector3(0.7, 0.7, 1.0)
+	root.add_child(_mesh_node(garage, siding, Vector3(0.72, 0.35, 0.05)))
+	var gdoor := BoxMesh.new()
+	gdoor.size = Vector3(0.55, 0.5, 0.04)
+	root.add_child(_mesh_node(gdoor, _mat(Color(0.25, 0.28, 0.32), 0.7), Vector3(0.72, 0.32, -0.5)))
+	var roof := BoxMesh.new()
+	roof.size = Vector3(1.55, 0.22, 1.28)
+	root.add_child(_mesh_node(roof, _mat(Color(0.28, 0.16, 0.14), 0.72), Vector3(-0.2, 1.45, 0)))
+	var roof2 := BoxMesh.new()
+	roof2.size = Vector3(0.85, 0.12, 1.12)
+	root.add_child(_mesh_node(roof2, _mat(Color(0.28, 0.16, 0.14), 0.72), Vector3(0.72, 0.78, 0.05)))
+	var door := BoxMesh.new()
+	door.size = Vector3(0.24, 0.48, 0.04)
+	root.add_child(_mesh_node(door, _mat(Color(0.35, 0.12, 0.12)), Vector3(-0.2, 0.28, -0.56)))
+	# Shuttered windows, two stories.
+	for y in [0.48, 1.05]:
+		for x in [-0.62, 0.22]:
+			_add_window(root, Vector3(x, y, -0.56), 0.28, 0.28, pane, trim)
+			var shut := BoxMesh.new()
+			shut.size = Vector3(0.06, 0.28, 0.02)
+			root.add_child(_mesh_node(shut, _mat(Color(0.18, 0.28, 0.45), 0.8), Vector3(x - 0.18, y, -0.56)))
+			root.add_child(_mesh_node(shut, _mat(Color(0.18, 0.28, 0.45), 0.8), Vector3(x + 0.18, y, -0.56)))
+	return root
+
+
+## 3. Craftsman Bungalow — sage/tan siding, stone porch pillars, dormer overhang.
+static func _build_house_craftsman() -> Node3D:
+	var root := Node3D.new()
+	var siding := _mat(Color(0.55, 0.58, 0.42), 0.88)
+	var stone := _mat(Color(0.55, 0.5, 0.42), 0.95)
+	var trim := Color(0.9, 0.86, 0.74)
+	var pane := _house_pane_mat()
+	var body := BoxMesh.new()
+	body.size = Vector3(1.55, 0.85, 1.2)
+	root.add_child(_mesh_node(body, siding, Vector3(0, 0.425, 0)))
+	var roof := BoxMesh.new()
+	roof.size = Vector3(1.9, 0.18, 1.55)
+	root.add_child(_mesh_node(roof, _mat(Color(0.32, 0.22, 0.14), 0.72), Vector3(0, 0.98, -0.05)))
+	var dormer := BoxMesh.new()
+	dormer.size = Vector3(0.55, 0.28, 0.4)
+	root.add_child(_mesh_node(dormer, siding, Vector3(0, 1.12, -0.35)))
+	_add_window(root, Vector3(0, 1.12, -0.55), 0.28, 0.18, pane, trim)
+	var porch := BoxMesh.new()
+	porch.size = Vector3(1.2, 0.08, 0.38)
+	root.add_child(_mesh_node(porch, _mat(Color(0.4, 0.3, 0.2), 0.85), Vector3(0, 0.04, -0.78)))
+	var pillar := BoxMesh.new()
+	pillar.size = Vector3(0.14, 0.5, 0.14)
+	root.add_child(_mesh_node(pillar, stone, Vector3(-0.48, 0.32, -0.88)))
+	root.add_child(_mesh_node(pillar, stone, Vector3(0.48, 0.32, -0.88)))
+	var door := BoxMesh.new()
+	door.size = Vector3(0.26, 0.46, 0.04)
+	root.add_child(_mesh_node(door, _mat(Color(0.3, 0.18, 0.1)), Vector3(0, 0.31, -0.62)))
+	_add_window(root, Vector3(-0.48, 0.5, -0.61), 0.34, 0.28, pane, trim)
+	_add_window(root, Vector3(0.48, 0.5, -0.61), 0.34, 0.28, pane, trim)
+	return root
+
+
+## 4. Modern Suburban — stucco white/gray, warm wood accent, shed roof, big windows.
+static func _build_house_modern() -> Node3D:
+	var root := Node3D.new()
+	var stucco := _mat(Color(0.86, 0.86, 0.84), 0.86)
+	var wood := _mat(Color(0.55, 0.35, 0.18), 0.8)
+	var trim := Color(0.2, 0.2, 0.2)
+	var pane := _house_pane_mat()
+	var body := BoxMesh.new()
+	body.size = Vector3(1.6, 0.95, 1.15)
+	root.add_child(_mesh_node(body, stucco, Vector3(0, 0.475, 0)))
+	var accent := BoxMesh.new()
+	accent.size = Vector3(0.45, 0.95, 1.16)
+	root.add_child(_mesh_node(accent, wood, Vector3(-0.7, 0.475, 0)))
+	var roof := BoxMesh.new()
+	roof.size = Vector3(1.85, 0.08, 1.4)
+	root.add_child(_mesh_node(roof, _mat(Color(0.22, 0.22, 0.24), 0.5, 0.2), Vector3(0.05, 1.02, -0.04)))
+	var door := BoxMesh.new()
+	door.size = Vector3(0.22, 0.5, 0.04)
+	root.add_child(_mesh_node(door, wood, Vector3(-0.15, 0.3, -0.59)))
+	_add_window(root, Vector3(0.45, 0.55, -0.58), 0.7, 0.42, pane, trim)
+	_add_window(root, Vector3(-0.7, 0.6, -0.58), 0.28, 0.38, pane, trim)
+	return root
+
+
+static func build_mailbox() -> Node3D:
+	var root := Node3D.new()
+	var post := BoxMesh.new()
+	post.size = Vector3(0.05, 0.42, 0.05)
+	root.add_child(_mesh_node(post, _mat(Color(0.3, 0.25, 0.18)), Vector3(0, 0.21, 0)))
+	var box := BoxMesh.new()
+	box.size = Vector3(0.16, 0.1, 0.28)
+	root.add_child(_mesh_node(box, _mat(Color(0.15, 0.22, 0.45)), Vector3(0, 0.46, 0)))
+	return root
+
+
+static func build_hedge() -> Node3D:
+	var root := Node3D.new()
+	var bush := BoxMesh.new()
+	bush.size = Vector3(0.7, 0.38, 0.22)
+	root.add_child(_mesh_node(bush, _mat(Color(0.22, 0.42, 0.2), 0.95), Vector3(0, 0.19, 0)))
+	return root
+
+
+static func build_fence_panel(white: bool = true) -> Node3D:
+	var root := Node3D.new()
+	var col := Color(0.92, 0.92, 0.9) if white else Color(0.45, 0.32, 0.18)
+	var rail := BoxMesh.new()
+	rail.size = Vector3(0.9, 0.05, 0.04)
+	root.add_child(_mesh_node(rail, _mat(col), Vector3(0, 0.18, 0)))
+	root.add_child(_mesh_node(rail, _mat(col), Vector3(0, 0.38, 0)))
+	var post := BoxMesh.new()
+	post.size = Vector3(0.06, 0.48, 0.06)
+	root.add_child(_mesh_node(post, _mat(col), Vector3(-0.42, 0.24, 0)))
+	root.add_child(_mesh_node(post, _mat(col), Vector3(0.42, 0.24, 0)))
+	return root
+
+
+static func build_picnic() -> Node3D:
+	var root := Node3D.new()
+	var wood := _mat(Color(0.5, 0.34, 0.18), 0.85)
+	var top := BoxMesh.new()
+	top.size = Vector3(0.7, 0.05, 0.35)
+	root.add_child(_mesh_node(top, wood, Vector3(0, 0.28, 0)))
+	var bench := BoxMesh.new()
+	bench.size = Vector3(0.7, 0.04, 0.12)
+	root.add_child(_mesh_node(bench, wood, Vector3(0, 0.16, -0.28)))
+	root.add_child(_mesh_node(bench, wood, Vector3(0, 0.16, 0.28)))
+	return root
+
+
+static func build_driveway() -> Node3D:
+	var root := Node3D.new()
+	var slab := BoxMesh.new()
+	slab.size = Vector3(0.85, 0.03, 1.15)
+	root.add_child(_mesh_node(slab, _mat(Color(0.42, 0.42, 0.4), 0.95), Vector3(0, 0.015, 0)))
+	return root
+
+
+static func parked_car_palette() -> Array[Color]:
+	return [
+		Color(0.22, 0.28, 0.40),  # navy
+		Color(0.86, 0.86, 0.88),  # white
+		Color(0.55, 0.57, 0.58),  # silver
+		Color(0.10, 0.10, 0.12),  # black
+		Color(0.62, 0.12, 0.12),  # red
+		Color(0.42, 0.14, 0.16),  # burgundy
+		Color(0.62, 0.52, 0.34),  # tan
+		Color(0.20, 0.32, 0.22),  # forest
+		Color(0.28, 0.42, 0.55),  # steel blue
+		Color(0.72, 0.58, 0.22),  # gold
+		Color(0.30, 0.32, 0.28),  # olive
+		Color(0.78, 0.78, 0.74),  # pearl
+	]
+
+
+static func parked_car_color(seed: int) -> Color:
+	var palette: Array[Color] = parked_car_palette()
+	return palette[absi(seed) % palette.size()]
+
+
+static func parked_car_style(seed: int) -> int:
+	# 0 sedan, 1 compact, 2 SUV, 3 pickup — weighted a bit toward sedans.
+	var roll := absi(seed * 7 + 3) % 10
+	if roll <= 3:
+		return 0
+	if roll <= 5:
+		return 1
+	if roll <= 7:
+		return 2
+	return 3
+
+
+static func parked_car_body_size(style: int) -> Vector3:
+	match style:
+		1:
+			return Vector3(0.50, 0.20, 0.95)   # compact
+		2:
+			return Vector3(0.62, 0.30, 1.15)   # SUV
+		3:
+			return Vector3(0.62, 0.24, 1.45)   # pickup
+		_:
+			return Vector3(0.55, 0.22, 1.15)   # sedan
+
+
+static func parked_car_cabin_size(style: int) -> Vector3:
+	match style:
+		1:
+			return Vector3(0.46, 0.15, 0.48)
+		2:
+			return Vector3(0.56, 0.22, 0.62)
+		3:
+			return Vector3(0.56, 0.20, 0.42)
+		_:
+			return Vector3(0.50, 0.16, 0.55)
+
+
+static func parked_car_body_offset(style: int) -> Vector3:
+	match style:
+		2:
+			return Vector3(0, 0.24, 0)
+		3:
+			return Vector3(0, 0.22, 0)
+		_:
+			return Vector3(0, 0.20, 0)
+
+
+static func parked_car_cabin_offset(style: int) -> Vector3:
+	match style:
+		1:
+			return Vector3(0, 0.34, -0.04)
+		2:
+			return Vector3(0, 0.46, -0.06)
+		3:
+			return Vector3(0, 0.42, 0.32)  # cab at the +Z end of the pickup
+		_:
+			return Vector3(0, 0.36, -0.05)
+
+
+static func build_parked_sedan() -> Node3D:
+	return build_parked_car(0, parked_car_color(1))
+
+
+static func build_parked_car(style: int = 0, color: Color = Color(0.25, 0.32, 0.45)) -> Node3D:
+	# Lightweight 2-box car for one-off props. Bulk suburb parking uses MultiMesh.
+	var root := Node3D.new()
+	var body := BoxMesh.new()
+	body.size = parked_car_body_size(style)
+	root.add_child(_mesh_node(body, _mat(color, 0.55, 0.2), parked_car_body_offset(style)))
+	var cabin := BoxMesh.new()
+	cabin.size = parked_car_cabin_size(style)
+	var glass := Color(color.r * 0.35 + 0.15, color.g * 0.35 + 0.22, color.b * 0.35 + 0.28)
+	root.add_child(_mesh_node(cabin, _mat(glass, 0.3), parked_car_cabin_offset(style)))
+	return root
+
+
+static func build_yard_lamp() -> Node3D:
+	var root := Node3D.new()
+	var post := BoxMesh.new()
+	post.size = Vector3(0.06, 0.85, 0.06)
+	root.add_child(_mesh_node(post, _mat(Color(0.2, 0.2, 0.22)), Vector3(0, 0.42, 0)))
+	var bulb := SphereMesh.new()
+	bulb.radius = 0.07
+	bulb.height = 0.14
+	var bm := _mat(Color(1.0, 0.88, 0.5), 0.3)
+	bm.emission_enabled = true
+	bm.emission = Color(1.0, 0.85, 0.4)
+	bm.emission_energy_multiplier = 1.1
+	root.add_child(_mesh_node(bulb, bm, Vector3(0, 0.88, 0)))
+	return root
+
+
+static func build_bbq_prop() -> Node3D:
+	var root := Node3D.new()
+	var kettle := SphereMesh.new()
+	kettle.radius = 0.14
+	kettle.height = 0.2
+	root.add_child(_mesh_node(kettle, _mat(Color(0.12, 0.12, 0.12), 0.5), Vector3(0, 0.22, 0)))
+	var lid := SphereMesh.new()
+	lid.radius = 0.12
+	lid.height = 0.1
+	root.add_child(_mesh_node(lid, _mat(Color(0.15, 0.15, 0.15), 0.5), Vector3(0, 0.34, 0)))
+	return root
+
 
 ## Upgraded safe house: two stories, an American gable roof, a front door, and
 ## FOUR dark windows on the front face. Windows glow gold (with light beams)
@@ -845,12 +1124,19 @@ static func set_smoker_cooking(root: Node3D, cooking: bool) -> void:
 	root.set_meta("smoker_cooking", cooking)
 
 
-static func _build_money_stack() -> Node3D:
+static func _build_money_stack(tint: Color = Color(0.45, 0.78, 0.38)) -> Node3D:
 	var root := Node3D.new()
+	var col := tint
+	if is_equal_approx(tint.r, 0.6) and is_equal_approx(tint.g, 0.6) and is_equal_approx(tint.b, 0.6):
+		col = Color(0.45, 0.78, 0.38)
+	var mat := _mat(col, 0.55)
+	mat.emission_enabled = true
+	mat.emission = col
+	mat.emission_energy_multiplier = 0.35
 	for i in 3:
 		var bill := BoxMesh.new()
 		bill.size = Vector3(0.32, 0.04, 0.18)
-		var mi := _mesh_node(bill, _mat(Color(0.45, 0.78, 0.38), 0.6), Vector3(0, 0.06 + i * 0.045, 0))
+		var mi := _mesh_node(bill, mat, Vector3(0, 0.06 + i * 0.045, 0))
 		mi.rotation_degrees = Vector3(0, float(i) * 8.0, 0)
 		root.add_child(mi)
 	return root
@@ -896,9 +1182,10 @@ static func _build_money_bag() -> Node3D:
 	root.add_child(_mesh_node(tie, _mat(Color(0.35, 0.22, 0.08)), Vector3(0, 0.38, 0)))
 	return root
 
-static func _build_vault() -> Node3D:
+static func _build_vault(tint: Color = Color(0.28, 0.32, 0.38)) -> Node3D:
 	var root := Node3D.new()
-	var steel := _mat(Color(0.28, 0.32, 0.38), 0.35, 0.55)
+	var steel_col := tint if not (is_equal_approx(tint.r, 0.6) and is_equal_approx(tint.g, 0.6)) else Color(0.28, 0.32, 0.38)
+	var steel := _mat(steel_col, 0.35, 0.55)
 	var brass := _mat(Color(0.85, 0.72, 0.2), 0.3, 0.6)
 	var box := BoxMesh.new()
 	box.size = Vector3(0.55, 0.55, 0.55)

@@ -90,12 +90,12 @@ const SCATTER_SPECS: Array = [
 	{"rect": Rect2i(16, 2, 53, 15), "houses": 8, "trees": 10},    # North Memphis
 	{"rect": Rect2i(19, 21, 15, 26), "towers": 9},                # Downtown core
 	{"rect": Rect2i(35, 19, 33, 36), "houses": 10, "trees": 8},   # Midtown
-	{"rect": Rect2i(71, 19, 28, 37), "houses": 10, "trees": 8},   # East Memphis
-	{"rect": Rect2i(72, 2, 85, 14), "houses": 7, "trees": 7},     # Bartlett
-	{"rect": Rect2i(101, 20, 57, 13), "houses": 7, "trees": 6},   # Cordova
-	{"rect": Rect2i(101, 37, 57, 31), "houses": 9, "trees": 9},   # Germantown
-	{"rect": Rect2i(101, 72, 57, 38), "houses": 7, "trees": 9},   # Collierville
-	{"rect": Rect2i(16, 59, 82, 50), "houses": 7, "trees": 8},    # South Memphis
+	{"rect": Rect2i(71, 19, 28, 37), "houses": 16, "trees": 12},  # East Memphis
+	{"rect": Rect2i(72, 2, 85, 14), "houses": 16, "trees": 12},    # Bartlett
+	{"rect": Rect2i(101, 20, 57, 13), "houses": 14, "trees": 11},  # Cordova
+	{"rect": Rect2i(101, 37, 57, 31), "houses": 18, "trees": 14},  # Germantown
+	{"rect": Rect2i(101, 72, 57, 38), "houses": 16, "trees": 14},  # Collierville
+	{"rect": Rect2i(16, 59, 82, 50), "houses": 16, "trees": 12},   # South Memphis
 	{"rect": Rect2i(7, 27, 6, 16), "trees": 6},                   # Mud Island park
 ]
 
@@ -271,6 +271,33 @@ static func is_road(tile: Vector2i) -> bool:
 		if (r["rect"] as Rect2i).has_point(tile):
 			return true
 	return false
+
+
+## True if a respawn/drop may sit here: on the map, not water, not a road, not solid.
+static func is_spawn_safe(tile: Vector2i, blocked: Dictionary = {}) -> bool:
+	if tile.x < 1 or tile.y < 1 or tile.x > GameConfig.MAP_W - 2 or tile.y > GameConfig.MAP_H - 2:
+		return false
+	if is_water(tile) or is_road(tile):
+		return false
+	if blocked.has(tile):
+		return false
+	return true
+
+
+## Spiral out from `from` until a spawn-safe tile is found (usually 1 tile off the asphalt).
+static func nearest_offroad_tile(from: Vector2, blocked: Dictionary = {}) -> Vector2:
+	var start := Vector2i(int(floor(from.x)), int(floor(from.y)))
+	if is_spawn_safe(start, blocked):
+		return Vector2(start)
+	for radius in range(1, 16):
+		for dx in range(-radius, radius + 1):
+			for dy in range(-radius, radius + 1):
+				if maxi(absi(dx), absi(dy)) != radius:
+					continue
+				var t := start + Vector2i(dx, dy)
+				if is_spawn_safe(t, blocked):
+					return Vector2(t)
+	return Vector2(start)
 
 static func tree_tiles() -> Array[Vector2i]:
 	if _tree_cache.is_empty():

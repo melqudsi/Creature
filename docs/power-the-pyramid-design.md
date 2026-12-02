@@ -6,6 +6,41 @@
 
 **Status:** implemented in the Godot client. The live feature still needs `supabase/migration-pyramid-runs.sql` run in the Supabase SQL Editor. Until that migration is applied, the client hides the Pyramid HUD and degrades gracefully.
 
+
+## Current loop (December 2026 — $1,000,000 / 8 stages)
+
+This section is the source of truth for the retune. Older 1,000-charge / 5-stage numbers below are historical.
+
+**Target:** `$1,000,000`. HUD shows remaining charge as a comma-formatted countdown (`$1,000,000 left · Stage 1` → `$0`) plus a filling bar, a next-stage cue, and a `Bag: X/Y` (or `Vaults: X/Y`) pill.
+
+**SQL:** `supabase/migration-million-dollar-pyramid.sql` raises `charge` / `charge_cap` CHECKs to 1,000,000, `stage` to 1–8, retargets cargo to Stage 5 and Overdrive to Stage 8, and adds `p_source = 'choose_buff'` (buffs stored on `player_upgrades`, keyed by player name). `deposit_by_player` jsonb already holds dollar amounts — no new column. Applying the migration does **not** reset charge or wipe `world_objects`.
+
+**Stages (thresholds inclusive of the next cut):**
+
+| Stage | Name | Charge range | Cash | Vault | Crate | Base carry | Unlocks |
+|---|---|---|---|---|---|---|---|
+| 1 | Street Scavengers | $0–$5,000 | $250 | — | — | 3 cash | Alien, Altima, cart, comedy forms |
+| 2 | Pitmasters | $5,000–$20,000 | $600 | — | — | 5 cash | Charger, BBQ Smoker + 3-buff popup |
+| 3 | ATM Bandits | $20,000–$60,000 | $1,200 | — | — | 7 cash | ATMs burst 4 cash stacks |
+| 4 | Heavy Hauler | $60,000–$150,000 | $2,500 | $12,500 | — | 8 cash or 1 vault | Random vault spawns, Truck (2 vaults) |
+| 5 | Airport Express | $150,000–$300,000 | $4,000 | $25,000 | $35,000 | 10 cash or 2 vaults | FedEx crates; Truck 3 vaults |
+| 6 | MATA Takeover | $300,000–$525,000 | $7,500 | $45,000 | $65,000 | 10 cash or 2 vaults | MATA Bus (4 vaults), zoo forms |
+| 7 | Memphis Tycoons | $525,000–$775,000 | $12,000 | $75,000 | $100,000 | 12 cash or 3 vaults | Bus 5 vaults |
+| 8 | Mothership Overdrive | $775,000–$1,000,000 | $18,000 | $110,000 | $150,000 | 12 cash or 3 vaults | Pyramid form, 2× Overdrive, Blastoff at $1,000,000 |
+
+**Money:** Auto-pickup within `MONEY_PICKUP_RADIUS` (×1.5 with Magnet Hands). No combining, no `money_bag` spawns (legacy bag rows count as cash). World cash floor ~72 / cap 90, ~6 per region including suburbs. Vault floor/cap starts at Stage 4 (10/16) and scales to 16/22 by Stage 7–8. Cash and vaults/crates do not mix in one bag. Smokers spit stage-scaled cash. Values are taken at deposit time from the current stage (Golden Touch can 2× a pickup).
+
+**Death / respawn:** All carried loot drops around the death tile (no combine). After `0.9s + 3-2-1` (×0.6 with Road Runner), the player respawns on that tile, or the nearest walkable non-road / non-water / unblocked tile if they died on asphalt. ~2s post-respawn invulnerability (3s with Road Runner). Same rule for zoo deaths. Safe-house / Dump choice is gone.
+
+**Houses:** Scenery only (plus a funny walking-house form). Four deterministic suburban styles (ranch, colonial, craftsman, modern) and yard props populate Bartlett, Cordova, Germantown, Collierville, East Memphis, and South Memphis. No claim, upgrade, vault storage, or robbery.
+
+**Buffs (Stages 2–8):** Each player picks 1 of 3 from a 10-buff pool (Deep Pockets, Magnet Hands, Memphis Hustle, Double Dip, Golden Touch, Heavy Lifter [Stage 4+], Pitmaster, Road Runner, Hot Streak, Turbo Drop). Choices persist in `pyramid_runs.player_upgrades` and reset on Start New Run.
+
+**Start New Run:** `reset_pyramid_run()` then client `admin_reset_world_objects()` (wipe + reseed). Other clients restore retired scenery houses/trees when they see the new `run_number`. Stunts now pay ~10–15% of the current stage delta; `vault_heist` fires on the run's first vault deposit.
+
+**Compat lighting:** Stage atmosphere is still color-only (fog / horizon). The Pyramid sky-beam and Stage 8 rings are unshaded alpha meshes — no extra OmniLights, no exposure bumps.
+
+
 ## Overview & design goals
 
 Friends (1–4 players) share one Memphis and one run. The mothership parked at **The Pyramid** needs a full charge so it can leave Earth. Players scavenge, cook, steal, heist, and haul physical money to the Pyramid and deposit it into a single shared charge meter. When the meter hits **1000 / 1000**, the run ends in a **Blastoff** finale, a lobby-wide recap, and a fresh run.

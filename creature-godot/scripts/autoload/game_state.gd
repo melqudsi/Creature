@@ -31,6 +31,7 @@ signal deposit_burst_requested(world_pos: Vector3, amount: int)
 ## Slice 7: the dead player owns a safe house, so the HUD should show (true) or
 ## hide (false) the "Safe House / The Dump" respawn choice buttons.
 signal respawn_choice_requested(show: bool)
+signal money_popup_requested(world_pos: Vector3, text: String, color: Color)
 
 var creatures: Dictionary = {} # id -> Creature
 var player_creature: Creature = null

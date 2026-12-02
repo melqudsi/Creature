@@ -130,7 +130,7 @@ func _apply_stage_atmosphere(stage: int, blastoff: bool = false) -> void:
 		horizon = Color(0.90, 0.82, 0.70)
 		fog = Color(0.82, 0.78, 0.68)
 	else:
-		match clampi(stage, 1, 5):
+		match clampi(stage, 1, 8):
 			1:
 				horizon = _base_horizon
 				fog = _base_fog
@@ -144,11 +144,51 @@ func _apply_stage_atmosphere(stage: int, blastoff: bool = false) -> void:
 				horizon = Color(0.78, 0.74, 0.90)
 				fog = Color(0.72, 0.70, 0.84)
 			5:
+				horizon = Color(0.55, 0.82, 0.90)
+				fog = Color(0.50, 0.78, 0.86)
+			6:
+				horizon = Color(0.62, 0.70, 0.92)
+				fog = Color(0.58, 0.66, 0.88)
+			7:
+				horizon = Color(0.78, 0.62, 0.92)
+				fog = Color(0.70, 0.58, 0.86)
+			8:
 				horizon = Color(0.90, 0.82, 0.68)
 				fog = Color(0.82, 0.76, 0.64)
 	if _sky_mat:
 		_sky_mat.sky_horizon_color = horizon
 	env.fog_light_color = fog
+	var wm := world_map
+	if wm == null:
+		wm = get_node_or_null("WorldMap")
+	if wm and is_instance_valid(wm) and wm.has_method("apply_stage_fx"):
+		wm.apply_stage_fx(stage, blastoff)
+	if GameState.has_signal("money_popup_requested") and not GameState.money_popup_requested.is_connected(_on_money_popup):
+		GameState.money_popup_requested.connect(_on_money_popup)
+
+
+func _on_money_popup(world_pos: Vector3, text: String, color: Color) -> void:
+	var cam := get_viewport().get_camera_3d() if get_viewport() else null
+	if cam == null:
+		return
+	var lab := Label.new()
+	lab.text = text
+	lab.modulate = color
+	lab.add_theme_font_size_override("font_size", 18)
+	lab.add_theme_color_override("font_outline_color", Color(0.04, 0.04, 0.07, 0.95))
+	lab.add_theme_constant_override("outline_size", 5)
+	lab.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var layer := canvas_layer if canvas_layer else (get_node_or_null("CanvasLayer") as CanvasLayer)
+	if layer:
+		layer.add_child(lab)
+	else:
+		add_child(lab)
+	var sp := cam.unproject_position(world_pos + Vector3(0, 1.1, 0))
+	lab.position = sp + Vector2(-40, -20)
+	var tw := create_tween()
+	tw.tween_property(lab, "position", lab.position + Vector2(0, -46), 0.7).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(lab, "modulate:a", 0.0, 0.7)
+	tw.tween_callback(lab.queue_free)
 
 
 func _resolve_scene_nodes() -> void:

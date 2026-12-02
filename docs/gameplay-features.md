@@ -6,6 +6,16 @@
 
 ---
 
+
+## $1,000,000 retune (current)
+
+- **Auto-pickup** cash, vaults (Stage 4+), and FedEx crates (Stage 5+). The Pick Up button is gone; Drop and Steal remain. A top-of-screen `Bag: X/Y` pill pulses when full.
+- **No combining** and no new `money_bag` spawns. ATMs burst **4 stage-scaled cash stacks**. Vaults spawn randomly from Stage 4.
+- **No safe houses, house upgrades, or house storage.** Scenery houses remain (BBQ smokers still cook when parked nearby). The walking House form remains, without claim/storage perks. Suburbs use four house styles plus yard props, and are packed with lightweight parked cars (driveways, curbs, and side streets). A handful of shapeshiftable Altimas / Chargers / Trucks seed into those neighborhoods on Start New Run.
+- **Death:** carried loot drops at the death tile. Respawn is on that tile, or one tile off a road, with a short traffic shield.
+- Economy, stages, buffs, HUD countdown, and Start New Run object reset: see [`power-the-pyramid-design.md`](power-the-pyramid-design.md).
+
+
 ## Forms & shapeshifting (Slice 1)
 
 - Stand near an interactive object → **Become** (1s hold) → your body becomes that object with its speed/collision/kill rules. **Pop Out** returns to alien; the object **stays where you parked it** (same tile AND rotation) and you step off beside it. Rooted forms (Pyramid, claimed safe house) stay put; the alien steps aside.

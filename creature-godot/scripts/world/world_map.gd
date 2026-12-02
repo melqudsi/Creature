@@ -582,6 +582,7 @@ func _build_buildings() -> void:
 	pad.set_script(load("res://scripts/world/deposit_pad.gd"))
 	add_child(pad)
 	_build_downtown_lamps()
+	_build_suburb_dressing()
 
 # ---------------------------------------------------------------------------
 # Landmarks (Slice 6): U of M, Shelby Farms, the Zoo, Airport + FedEx, Krogers,
@@ -1060,7 +1061,7 @@ func _object_cfg(key: String) -> Dictionary:
 			return {"kind": "prop", "form_key": FormDefs.TRUCK, "visual": "truck", "radius": 0.65, "display_name": "Truck"}
 		"atm":
 			# Not shapeshiftable — a loot piñata: any vehicle ramming it bursts
-			# out 3 money bags (see try_strike_atm), then it reseeds next day.
+			# out 4 cash stacks (see try_strike_atm), then it reseeds after a delay.
 			return {"kind": "prop", "form_key": "", "visual": "atm", "radius": 0.45, "display_name": "ATM"}
 		"magnolia":
 			return {"kind": "tree", "form_key": FormDefs.MAGNOLIA, "visual": "magnolia", "radius": 0.5, "display_name": "Small Tree"}
@@ -1081,11 +1082,11 @@ func _object_cfg(key: String) -> Dictionary:
 		"money_stack":
 			return {"kind": "prop", "form_key": "", "visual": "money_stack", "radius": 0.35, "display_name": "Money Stack", "tier": FormDefs.TIER_STACK}
 		"money_bag":
-			return {"kind": "prop", "form_key": "", "visual": "money_bag", "radius": 0.45, "display_name": "Money Bag", "tier": FormDefs.TIER_BAG}
+			return {"kind": "prop", "form_key": "", "visual": "money_stack", "radius": 0.35, "display_name": "Money Stack", "tier": FormDefs.TIER_STACK}
 		"vault":
 			return {"kind": "prop", "form_key": "", "visual": "vault", "radius": 0.55, "display_name": "Vault", "tier": FormDefs.TIER_VAULT}
 		"cargo_crate":
-			return {"kind": "prop", "form_key": "", "visual": "cargo_crate", "radius": 0.45, "display_name": "Cargo Crate", "tier": FormDefs.TIER_BAG}
+			return {"kind": "prop", "form_key": "", "visual": "cargo_crate", "radius": 0.45, "display_name": "Cargo Crate", "tier": FormDefs.TIER_VAULT}
 		"cone":
 			return {"kind": "prop", "form_key": "", "visual": "cone", "radius": 0.3, "display_name": "Road Cone"}
 		_:
@@ -2163,7 +2164,7 @@ func reseed_destroyed_prop(obj: WorldObject) -> void:
 # money bags, then reseeds in its region the NEXT day (reseed marker flow).
 # ---------------------------------------------------------------------------
 
-const ATM_BURST_BAGS := 3
+const ATM_BURST_BAGS := 4  # unused; RunDefs.ATM_BURST_STACKS is source of truth
 
 ## Live ATM cache, refreshed once per frame — NPC traffic probes every vehicle
 ## every frame, so scanning the full world-object list each call is too hot.
@@ -2200,20 +2201,20 @@ func _burst_atm(obj: WorldObject) -> void:
 	GameSfx.play("atm")
 	spawn_money_combine_fx(obj.position)
 	reseed_destroyed_prop(obj)
-	for i in ATM_BURST_BAGS:
-		var bag_tile := GameState.free_drop_tile(
+	for i in RunDefs.ATM_BURST_STACKS:
+		var cash_tile := GameState.free_drop_tile(
 			tile + Vector2(randf_range(-1.5, 1.5), randf_range(-1.5, 1.5)))
-		_spawn_atm_bag(bag_tile)
+		_spawn_atm_stack(cash_tile)
 
-func _spawn_atm_bag(tile: Vector2) -> void:
+func _spawn_atm_stack(tile: Vector2) -> void:
 	var wp := GameConfig.tile_to_world(tile)
 	if not NetworkService.is_online():
-		spawn_money_object("money_bag", wp, "")
+		spawn_money_object("money_stack", wp, "")
 		return
 	var created: Dictionary = await NetworkService.create_world_object(
-		{"type": "money_bag", "x": tile.x, "y": tile.y, "state": "idle"})
+		{"type": "money_stack", "x": tile.x, "y": tile.y, "state": "idle"})
 	var id := str(created.get("id", ""))
-	spawn_money_object("money_bag", wp, "", id)
+	spawn_money_object("money_stack", wp, "", id)
 	if not id.is_empty():
 		note_local_authority(id)
 
@@ -2248,10 +2249,8 @@ func _scatter_money(world_pos: Vector3, scatter_radius: float) -> void:
 		if origin.distance_to(Vector2(obj.position.x, obj.position.z)) <= scatter_radius:
 			hit.append(obj)
 	for obj in hit:
-		if obj.tier >= FormDefs.TIER_BAG:
-			_demote_money(obj, origin)
-		else:
-			_fling_money(obj, origin)
+		# Combining is gone, so blasts only fling loot — they never demote it.
+		_fling_money(obj, origin)
 
 ## Fling one money object away from the blast to a nearby open tile, and persist
 ## the new position so every client agrees where it landed.
@@ -2524,3 +2523,289 @@ func show_click_marker(world_pos: Vector3) -> void:
 	var tween := create_tween()
 	tween.tween_property(click_marker, "scale", Vector3(1.2, 1.2, 1.2), 0.25)
 	tween.tween_callback(func(): click_marker.visible = false)
+
+
+func restore_retired_scenery() -> void:
+	_house_homes_done.clear()
+	_tree_homes_done.clear()
+	for tile in _scenery_houses.keys():
+		var obj: WorldObject = _scenery_houses[tile]
+		if obj == null or not is_instance_valid(obj):
+			var wp := GameConfig.tile_to_world(Vector2(tile))
+			obj = _spawn_world_object("house_decor", Vector3(wp.x, 0, wp.z), _buildings_root)
+			_scenery_houses[tile] = obj
+		elif obj.consumed:
+			obj.respawn_at(obj.spawn_world_pos)
+		GameState.blocked_tiles[tile] = true
+	for tile in _scenery_trees.keys():
+		var obj: WorldObject = _scenery_trees[tile]
+		if obj == null or not is_instance_valid(obj):
+			var wp := GameConfig.tile_to_world(Vector2(tile))
+			obj = _spawn_world_object("tree_decor", Vector3(wp.x, 0, wp.z), trees_root)
+			_scenery_trees[tile] = obj
+		elif obj.consumed:
+			obj.respawn_at(obj.spawn_world_pos)
+		GameState.blocked_tiles[tile] = true
+
+
+func apply_stage_fx(stage: int, blastoff: bool = false) -> void:
+	_refresh_money_tints(stage)
+	_update_pyramid_beam(stage, blastoff)
+
+
+func _refresh_money_tints(stage: int) -> void:
+	for obj in GameState.world_objects:
+		if obj and is_instance_valid(obj) and obj.has_method("apply_stage_tint") and obj.is_money() and obj.is_idle_on_ground():
+			obj.apply_stage_tint(stage)
+
+
+func _update_pyramid_beam(stage: int, blastoff: bool = false) -> void:
+	var beam := get_node_or_null("PyramidStageBeam") as MeshInstance3D
+	if beam == null:
+		beam = MeshInstance3D.new()
+		beam.name = "PyramidStageBeam"
+		var cyl := CylinderMesh.new()
+		cyl.top_radius = 0.12
+		cyl.bottom_radius = 0.55
+		cyl.height = 18.0
+		beam.mesh = cyl
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.albedo_color = Color(1.0, 0.85, 0.35, 0.0)
+		beam.material_override = mat
+		add_child(beam)
+	if _pyramid_obj and is_instance_valid(_pyramid_obj):
+		beam.position = _pyramid_obj.position + Vector3(0, 10.0, 0)
+	else:
+		var wp := GameConfig.tile_to_world(Vector2(MemphisLayout.PYRAMID_TILE))
+		beam.position = Vector3(wp.x, 10.0, wp.z)
+	var mat := beam.material_override as StandardMaterial3D
+	var tint := RunDefs.money_tint(stage)
+	if blastoff or stage >= 8:
+		tint = Color(1.0, 0.88, 0.4)
+	var alpha := 0.06 + 0.04 * float(clampi(stage, 1, 8))
+	if blastoff:
+		alpha = 0.42
+	mat.albedo_color = Color(tint.r, tint.g, tint.b, alpha)
+	# Lightweight rings only in the finale so compat mobile stays smooth.
+	var rings := get_node_or_null("PyramidStageRings") as Node3D
+	if stage >= 8 or blastoff:
+		if rings == null:
+			rings = Node3D.new()
+			rings.name = "PyramidStageRings"
+			add_child(rings)
+			for i in 3:
+				var ring := MeshInstance3D.new()
+				var torus := TorusMesh.new()
+				torus.inner_radius = 1.2 + float(i) * 0.55
+				torus.outer_radius = torus.inner_radius + 0.08
+				ring.mesh = torus
+				var rm := StandardMaterial3D.new()
+				rm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+				rm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+				rm.albedo_color = Color(1.0, 0.85, 0.4, 0.28)
+				ring.material_override = rm
+				ring.rotation_degrees = Vector3(90, 0, 0)
+				ring.position = beam.position - Vector3(0, 8.2, 0)
+				rings.add_child(ring)
+		rings.visible = true
+		rings.position = Vector3.ZERO
+	elif rings:
+		rings.visible = false
+
+
+func _build_suburb_dressing() -> void:
+	var root := get_node_or_null("SuburbDressing") as Node3D
+	if root:
+		root.queue_free()
+	root = Node3D.new()
+	root.name = "SuburbDressing"
+	add_child(root)
+	var suburbs := {
+		"East Memphis": true, "Bartlett": true, "Cordova": true,
+		"Germantown": true, "Collierville": true, "South Memphis": true,
+	}
+	var rng := RandomNumberGenerator.new()
+	rng.seed = MemphisLayout.SCATTER_SEED + 77
+	var house_i := 0
+	var batches := {}
+	var used := {}
+	for pos in MemphisLayout.house_tiles():
+		var region := MemphisLayout.region_name(Vector2(pos))
+		if not suburbs.has(region):
+			continue
+		# Skip houses sitting in The Dump yard.
+		if GameConfig.LANDFILL_RECT.has_point(pos):
+			continue
+		house_i += 1
+		var yaw := house_yaw(GameConfig.tile_to_world(Vector2(pos)))
+		var forward := Vector3(0, 0, -1).rotated(Vector3.UP, yaw)
+		var right := Vector3(1, 0, 0).rotated(Vector3.UP, yaw)
+		var wp := GameConfig.tile_to_world(Vector2(pos))
+		# Driveway and mailbox in front.
+		_add_prop(root, ObjectMesh.build_driveway(), wp + forward * 1.35 + right * 0.55, yaw)
+		_add_prop(root, ObjectMesh.build_mailbox(), wp + forward * 1.15 - right * 0.85, yaw)
+		if rng.randf() < 0.55:
+			_add_prop(root, ObjectMesh.build_hedge(), wp + right * 1.15 + forward * 0.2, yaw)
+		if rng.randf() < 0.4:
+			_add_prop(root, ObjectMesh.build_fence_panel(house_i % 2 == 0), wp - forward * 1.15 + right * 0.2, yaw + PI * 0.5)
+		if rng.randf() < 0.35:
+			_add_prop(root, ObjectMesh.build_picnic(), wp - forward * 1.2 - right * 1.1, yaw)
+		elif rng.randf() < 0.45:
+			_add_prop(root, ObjectMesh.build_bbq_prop(), wp - forward * 1.15 - right * 0.9, yaw)
+		if house_i % 3 == 0:
+			_add_prop(root, ObjectMesh.build_yard_lamp(), wp + forward * 0.9 + right * 1.35, yaw)
+		# Driveway car — almost every house.
+		if rng.randf() < 0.92:
+			var dpos := wp + forward * 1.5 + right * 0.55
+			_queue_parked_car(batches, used, dpos, yaw + PI, int(pos.x) * 131 + int(pos.y) * 17)
+		# Second car at the curb in front of most houses.
+		if rng.randf() < 0.72:
+			var cpos := wp + forward * 2.35 + right * (-0.15 if (house_i % 2 == 0) else 0.7)
+			_queue_parked_car(batches, used, cpos, yaw + (0.0 if house_i % 2 == 0 else PI), int(pos.x) * 59 + int(pos.y) * 97 + 3)
+
+	_queue_street_curb_cars(batches, used, suburbs)
+	_flush_parked_cars(root, batches)
+
+
+func _queue_parked_car(batches: Dictionary, used: Dictionary, world_pos: Vector3, yaw: float, seed: int) -> void:
+	var key := "%d,%d" % [int(round(world_pos.x * 2.0)), int(round(world_pos.z * 2.0))]
+	if used.has(key):
+		return
+	used[key] = true
+	var style := ObjectMesh.parked_car_style(seed)
+	var color: Color = ObjectMesh.parked_car_color(seed)
+	if not batches.has(style):
+		batches[style] = {"body_xf": [], "cabin_xf": [], "body_col": [], "cabin_col": []}
+	var basis := Basis(Vector3.UP, yaw)
+	var body_off: Vector3 = ObjectMesh.parked_car_body_offset(style)
+	var cabin_off: Vector3 = ObjectMesh.parked_car_cabin_offset(style)
+	var origin := Vector3(world_pos.x, 0, world_pos.z)
+	batches[style]["body_xf"].append(Transform3D(basis, origin + basis * body_off))
+	batches[style]["cabin_xf"].append(Transform3D(basis, origin + basis * cabin_off))
+	batches[style]["body_col"].append(color)
+	batches[style]["cabin_col"].append(Color(color.r * 0.35 + 0.15, color.g * 0.35 + 0.22, color.b * 0.35 + 0.28))
+
+
+func _queue_street_curb_cars(batches: Dictionary, used: Dictionary, suburbs: Dictionary) -> void:
+	# Park a dense line of cars along both shoulders of suburban streets
+	# (not interstates / the river bridge). Skips house tiles and asphalt.
+	var house_at: Dictionary = {}
+	for pos in MemphisLayout.house_tiles():
+		house_at[Vector2i(pos)] = true
+	var car_i := 0
+	for road in MemphisLayout.ROADS:
+		if str(road.get("kind", "")) != "street":
+			continue
+		var rect: Rect2i = road["rect"]
+		var horizontal := rect.size.x >= rect.size.y
+		if horizontal:
+			var y0 := rect.position.y
+			var y1 := rect.position.y + rect.size.y - 1
+			for x in range(rect.position.x, rect.position.x + rect.size.x):
+				if (x + rect.position.y) % 2 != 0:
+					continue
+				for side_y in [y0 - 1, y1 + 1]:
+					var t := Vector2i(x, side_y)
+					if not _suburb_curb_ok(t, suburbs, house_at):
+						continue
+					var wp := GameConfig.tile_to_world(Vector2(t))
+					# Nudge slightly off the lot center so two sides don't look grid-locked.
+					var stagger := 0.2 if (x % 4 < 2) else -0.15
+					wp.z += stagger
+					var yaw := (PI * 0.5) if (side_y < y0) else (-PI * 0.5)
+					if (x + side_y) % 4 == 0:
+						yaw += PI
+					_queue_parked_car(batches, used, wp, yaw, x * 131 + side_y * 17 + 9)
+					car_i += 1
+		else:
+			var x0 := rect.position.x
+			var x1 := rect.position.x + rect.size.x - 1
+			for y in range(rect.position.y, rect.position.y + rect.size.y):
+				if (y + rect.position.x) % 2 != 0:
+					continue
+				for side_x in [x0 - 1, x1 + 1]:
+					var t := Vector2i(side_x, y)
+					if not _suburb_curb_ok(t, suburbs, house_at):
+						continue
+					var wp := GameConfig.tile_to_world(Vector2(t))
+					var stagger := 0.2 if (y % 4 < 2) else -0.15
+					wp.x += stagger
+					var yaw := 0.0 if (side_x < x0) else PI
+					if (y + side_x) % 4 == 0:
+						yaw += PI
+					_queue_parked_car(batches, used, wp, yaw, side_x * 59 + y * 97 + 21)
+					car_i += 1
+
+
+func _suburb_curb_ok(t: Vector2i, suburbs: Dictionary, house_at: Dictionary) -> bool:
+	if t.x < 1 or t.y < 1 or t.x > GameConfig.MAP_W - 2 or t.y > GameConfig.MAP_H - 2:
+		return false
+	var region := MemphisLayout.region_name(Vector2(t))
+	if not suburbs.has(region):
+		return false
+	if GameConfig.LANDFILL_RECT.has_point(t):
+		return false
+	if house_at.has(t):
+		return false
+	if MemphisLayout.is_water(t) or MemphisLayout.is_road(t):
+		return false
+	if MemphisLayout.blocked_tiles().has(t):
+		return false
+	return true
+
+
+func _flush_parked_cars(parent: Node3D, batches: Dictionary) -> void:
+	# One MultiMesh per style × part keeps hundreds of cars to a handful of
+	# draw calls, which matters on mobile gl_compatibility / WebGL2.
+	var body_mat := StandardMaterial3D.new()
+	body_mat.vertex_color_use_as_albedo = true
+	body_mat.albedo_color = Color.WHITE
+	body_mat.roughness = 0.55
+	body_mat.metallic = 0.22
+	var cabin_mat := StandardMaterial3D.new()
+	cabin_mat.vertex_color_use_as_albedo = true
+	cabin_mat.albedo_color = Color.WHITE
+	cabin_mat.roughness = 0.28
+	cabin_mat.metallic = 0.08
+	var total := 0
+	for style in batches.keys():
+		var batch: Dictionary = batches[style]
+		var body_xf: Array = batch["body_xf"]
+		var n := body_xf.size()
+		if n <= 0:
+			continue
+		total += n
+		var body_mesh := BoxMesh.new()
+		body_mesh.size = ObjectMesh.parked_car_body_size(int(style))
+		var cabin_mesh := BoxMesh.new()
+		cabin_mesh.size = ObjectMesh.parked_car_cabin_size(int(style))
+		parent.add_child(_make_car_multimesh("SuburbCarsBody_%d" % int(style), body_mesh, body_mat, body_xf, batch["body_col"]))
+		parent.add_child(_make_car_multimesh("SuburbCarsCabin_%d" % int(style), cabin_mesh, cabin_mat, batch["cabin_xf"], batch["cabin_col"]))
+	print("[world] suburb parked cars: %d (multimesh)" % total)
+
+
+func _make_car_multimesh(node_name: String, mesh: Mesh, mat: Material, xforms: Array, colors: Array) -> MultiMeshInstance3D:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = mesh
+	mm.instance_count = xforms.size()
+	for i in xforms.size():
+		mm.set_instance_transform(i, xforms[i])
+		mm.set_instance_color(i, colors[i])
+	var inst := MultiMeshInstance3D.new()
+	inst.name = node_name
+	inst.multimesh = mm
+	inst.material_override = mat
+	inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return inst
+
+
+func _add_prop(parent: Node3D, node: Node3D, world_pos: Vector3, yaw: float) -> void:
+	if node == null:
+		return
+	node.position = Vector3(world_pos.x, 0, world_pos.z)
+	node.rotation.y = yaw
+	parent.add_child(node)
