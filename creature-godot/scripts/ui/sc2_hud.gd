@@ -62,6 +62,9 @@ var _mute_btn: Button
 func _ready() -> void:
 	theme = preload("res://assets/themes/sc2_theme.tres")
 	toast_panel.visible = false
+	if toast_label:
+		toast_label.autowrap_mode = TextServer.AUTOWRAP_WORD
+		toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	if region_label:
 		region_label.add_theme_color_override("font_outline_color", Color(0.03, 0.04, 0.07, 0.92))
 		region_label.add_theme_constant_override("outline_size", 8)
@@ -362,6 +365,7 @@ func _style_help_button() -> void:
 
 func _show_help_text() -> void:
 	if _help_panel:
+		_layout_mobile_chrome()
 		_help_panel.visible = true
 
 func _hide_help_text() -> void:
@@ -373,6 +377,12 @@ func _hide_help_text() -> void:
 ## units: the short viewport side always equals 720 design units (see
 ## project.godot stretch settings), so design = css * 720 / min(vw, vh).
 func _apply_safe_area() -> void:
+	if OS.has_feature("web"):
+		_apply_web_safe_area()
+	_layout_mobile_chrome()
+
+
+func _apply_web_safe_area() -> void:
 	if not OS.has_feature("web"):
 		return
 	var raw: Variant = JavaScriptBridge.eval(
@@ -391,6 +401,78 @@ func _apply_safe_area() -> void:
 	offset_top = float(d.get("top", 0.0)) * to_design
 	offset_right = -float(d.get("right", 0.0)) * to_design
 	offset_bottom = -float(d.get("bottom", 0.0)) * to_design
+
+func _is_narrow_viewport() -> bool:
+	var vis := get_viewport_rect().size
+	return vis.x < 720.0 or vis.y > vis.x * 1.15
+
+
+func _layout_mobile_chrome() -> void:
+	# Portrait-first chrome: keep top/bottom controls out of each other and
+	# out of the HTML build stamp in the bottom-right corner.
+	var vis := get_viewport_rect().size
+	var vw := vis.x if vis.x > 1.0 else 1280.0
+	var vh := vis.y if vis.y > 1.0 else 720.0
+	var narrow := _is_narrow_viewport()
+	var right_gutter := 210.0
+	var stamp_pad := 48.0 if OS.has_feature("web") else 20.0
+	if _help_panel:
+		var half_w := minf(320.0, maxf(150.0, vw * 0.5 - 12.0))
+		var half_h := minf(380.0, maxf(200.0, 260.0 if narrow else 200.0))
+		_help_panel.offset_left = -half_w
+		_help_panel.offset_right = half_w
+		_help_panel.offset_top = -half_h
+		_help_panel.offset_bottom = half_h
+	if _help_label:
+		_help_label.add_theme_font_size_override("font_size", 16 if narrow else 22)
+		_help_label.autowrap_mode = TextServer.AUTOWRAP_WORD
+	if toast_panel:
+		# Below the Beacon cluster. In portrait, sit to the right of the city feed
+		# so the two never overlap.
+		toast_panel.offset_top = 176.0
+		toast_panel.offset_bottom = 232.0 if narrow else 218.0
+		if narrow:
+			toast_panel.offset_left = 20.0
+			toast_panel.offset_right = minf(260.0, vw * 0.5 - 16.0)
+		else:
+			var th := minf(230.0, maxf(150.0, vw * 0.5 - 16.0))
+			toast_panel.offset_left = -th
+			toast_panel.offset_right = th
+	if _menu_panel:
+		# Portrait: drop below the Beacon cluster so Sign Out doesn't cover the bar.
+		_menu_panel.offset_left = 12.0
+		_menu_panel.offset_right = 196.0
+		_menu_panel.offset_top = 176.0 if narrow else 70.0
+	var left_span := minf(200.0, maxf(120.0, vw * 0.5 - 16.0))
+	var right_span := minf(200.0, maxf(40.0, vw * 0.5 - right_gutter))
+	if _haul_hint:
+		_haul_hint.offset_left = -left_span + 10.0
+		_haul_hint.offset_right = right_span
+		_haul_hint.offset_top = -126.0 if narrow else -118.0
+		_haul_hint.offset_bottom = -78.0 if narrow else -70.0
+	if _deposit_banner:
+		_deposit_banner.offset_left = -minf(200.0, left_span + 16.0)
+		_deposit_banner.offset_right = minf(200.0, right_span + 16.0)
+		_deposit_banner.offset_top = -184.0 if narrow else -176.0
+		_deposit_banner.offset_bottom = -128.0 if narrow else -120.0
+	if _context_hint:
+		_context_hint.offset_left = -minf(260.0, vw * 0.5 - 16.0)
+		_context_hint.offset_right = minf(200.0, maxf(40.0, vw * 0.5 - right_gutter))
+		_context_hint.offset_top = -72.0
+		_context_hint.offset_bottom = -40.0
+	var bar := get_node_or_null("ActionBar") as Control
+	if bar:
+		bar.offset_left = -204.0
+		bar.offset_top = -400.0
+		bar.offset_right = -16.0
+		bar.offset_bottom = -stamp_pad
+	if move_hint:
+		var hint_half := minf(200.0, maxf(110.0, vw * 0.5 - (100.0 if narrow else 16.0)))
+		move_hint.offset_left = -hint_half
+		move_hint.offset_right = hint_half
+		move_hint.offset_bottom = -12.0 if not OS.has_feature("web") else -16.0
+		move_hint.offset_top = move_hint.offset_bottom - 24.0
+
 
 ## Keep the bottom-left region label in sync with where the player is standing.
 ## Cheap: only touches the label when the region name actually changes.

@@ -16,6 +16,16 @@
 
 A clean boot (no script errors printed) = all scripts compile. Note: `--check-only` on individual scripts false-positives on autoload references (`GameState` etc.) — use the headless boot instead.
 
+## Playtest rule (portrait first)
+
+The game is **mainly intended to be played in mobile vertical / portrait**. When you playtest (editor or exported web):
+
+1. **Always start in portrait.** Use a `390×844` (or `412×915`) window and `--rendering-method gl_compatibility` so the pass matches iPhone / WebGL2.
+2. Exercise the real HUD states in that portrait view: Stage 1 play, menu dropdown, help, scoreboard, carrying loot (edge arrow + bottom actions), Stage 5 / Overdrive, and the Blastoff recap.
+3. **Landscape is optional** (`1280×720` is a good sanity check) — confirm the top header and Beacon cluster still look balanced, but do not treat landscape as the primary layout.
+
+A common gotcha: `project.godot` uses `canvas_items` + `aspect=expand` with a 720-short-side design viewport, so `Control.size.x` may still be ≥ 720 in a tall phone window. Detect portrait by **aspect** (`height > width * 1.15`), not width alone.
+
 ## Ship checklist (every shipped build)
 
 1. **Bump `GameConfig.BUILD_ID`** in `creature-godot/scripts/config.gd` AND the matching `#build-stamp` string in `creature-godot/web/custom_shell.html` (format: `build YYYY-MM-DDx`).

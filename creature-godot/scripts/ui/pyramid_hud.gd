@@ -49,15 +49,22 @@ func _ready() -> void:
 		_goal.add_theme_color_override("font_color", Color(0.95, 0.9, 0.7))
 		_goal.add_theme_color_override("font_outline_color", Color(0.05, 0.05, 0.08, 0.9))
 		_goal.add_theme_constant_override("outline_size", 6)
+		_goal.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_goal.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	if _label:
 		_label.add_theme_color_override("font_color", Color(1, 1, 1))
 		_label.add_theme_color_override("font_outline_color", Color(0.05, 0.05, 0.08, 0.9))
 		_label.add_theme_constant_override("outline_size", 4)
+		_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		_label.clip_text = true
 	_build_milestone()
 	_build_stats()
 	_build_feed()
+	_bind_announce_button()
 	_layout_hud()
-	resized.connect(_layout_hud)
+	resized.connect(_on_hud_resized)
+	if get_viewport():
+		get_viewport().size_changed.connect(_on_hud_resized)
 	RunManager.run_updated.connect(_on_run_updated)
 	RunManager.blastoff_started.connect(_on_blastoff)
 	RunManager.run_reset.connect(_on_run_reset)
@@ -169,7 +176,11 @@ func _refresh() -> void:
 		if RunManager.is_blastoff():
 			stage_txt = "BLASTOFF"
 		var suffix := "  (local)" if RunManager.local_mode else ""
-		_label.text = "Beacon Charge  %d / %d    %s%s" % [RunManager.charge, RunDefs.CHARGE_CAP, stage_txt, suffix]
+		# Portrait: drop the "Beacon Charge" prefix so the stage name stays readable.
+		if _is_narrow():
+			_label.text = "%d / %d    %s%s" % [RunManager.charge, RunDefs.CHARGE_CAP, stage_txt, suffix]
+		else:
+			_label.text = "Beacon Charge  %d / %d    %s%s" % [RunManager.charge, RunDefs.CHARGE_CAP, stage_txt, suffix]
 	if _goal:
 		var obj_txt := RunManager.current_objective_text()
 		if not obj_txt.is_empty():
@@ -275,11 +286,11 @@ func _build_milestone() -> void:
 func _build_stats() -> void:
 	_stats_btn = Button.new()
 	_stats_btn.name = "RunStatsButton"
-	_stats_btn.text = "Run"
+	_stats_btn.text = "Stats"
 	_stats_btn.focus_mode = Control.FOCUS_NONE
 	_stats_btn.z_index = 12
-	_stats_btn.custom_minimum_size = Vector2(72, 32)
-	_stats_btn.add_theme_font_size_override("font_size", 14)
+	_stats_btn.custom_minimum_size = Vector2(80, 52)
+	_stats_btn.add_theme_font_size_override("font_size", 16)
 	_style_chip(_stats_btn)
 	_stats_btn.pressed.connect(_toggle_stats)
 	add_child(_stats_btn)
@@ -314,6 +325,36 @@ func _build_feed() -> void:
 	_feed_box.z_index = 6
 	_feed_box.add_theme_constant_override("separation", 3)
 	add_child(_feed_box)
+
+
+
+func _on_hud_resized() -> void:
+	_layout_hud()
+	_refresh()
+
+
+func _is_narrow() -> bool:
+	var vis := get_viewport_rect().size
+	var vw := vis.x if vis.x > 1.0 else 1280.0
+	var vh := vis.y if vis.y > 1.0 else 720.0
+	return vw < 720.0 or vh > vw * 1.15
+
+
+func _announce_is_visible() -> bool:
+	var n := get_parent()
+	if n == null:
+		return false
+	var btn := n.get_node_or_null("AnnounceButton") as CanvasItem
+	return btn != null and btn.visible
+
+
+func _bind_announce_button() -> void:
+	var n := get_parent()
+	if n == null:
+		return
+	var btn := n.get_node_or_null("AnnounceButton")
+	if btn and not btn.visibility_changed.is_connected(_layout_hud):
+		btn.visibility_changed.connect(_layout_hud)
 
 
 func _layout_hud() -> void:
@@ -361,32 +402,35 @@ func _layout_hud() -> void:
 		_overdrive.offset_right = 200.0
 		_overdrive.offset_top = 148.0
 		_overdrive.offset_bottom = 168.0
-	# Run stats chip sits to the right of the bar when there's room, else under it.
+	# Stats lives in the top-right header row (same band as the ? button),
+	# never under the Beacon bar or in the playfield. If the megaphone is
+	# showing, sit just to its left.
 	if _stats_btn:
-		_stats_btn.anchor_left = 0.5
+		_stats_btn.anchor_left = 1.0
 		_stats_btn.anchor_top = 0.0
-		_stats_btn.anchor_right = 0.5
+		_stats_btn.anchor_right = 1.0
 		_stats_btn.anchor_bottom = 0.0
-		if not narrow:
-			_stats_btn.offset_left = bar_half + 8.0
-			_stats_btn.offset_right = bar_half + 86.0
-			_stats_btn.offset_top = 82.0
-			_stats_btn.offset_bottom = 114.0
-		else:
-			# Park the chip on the left so it does not cover the Overdrive line.
-			_stats_btn.offset_left = -bar_half
-			_stats_btn.offset_right = -bar_half + 72.0
-			_stats_btn.offset_top = 148.0
-			_stats_btn.offset_bottom = 178.0
+		var slot_w := 80.0
+		var gap := 8.0
+		var right := 12.0
+		if _announce_is_visible():
+			right = 12.0 + 52.0 + gap
+		_stats_btn.offset_left = -right - slot_w
+		_stats_btn.offset_right = -right
+		_stats_btn.offset_top = 12.0
+		_stats_btn.offset_bottom = 64.0
 	if _stats_panel:
-		_stats_panel.anchor_left = 0.5
+		_stats_panel.anchor_left = 1.0
 		_stats_panel.anchor_top = 0.0
-		_stats_panel.anchor_right = 0.5
+		_stats_panel.anchor_right = 1.0
 		_stats_panel.anchor_bottom = 0.0
-		_stats_panel.offset_left = -minf(180.0, vw * 0.45)
-		_stats_panel.offset_right = minf(180.0, vw * 0.45)
-		_stats_panel.offset_top = 184.0
-		_stats_panel.offset_bottom = 184.0 + 200.0
+		var pw := minf(320.0, maxf(220.0, vw * 0.46))
+		# Drop below the Beacon cluster so the panel never covers the bar.
+		var cluster_bottom := 168.0 if (_overdrive and _overdrive.visible) else 150.0
+		_stats_panel.offset_left = -12.0 - pw
+		_stats_panel.offset_right = -12.0
+		_stats_panel.offset_top = cluster_bottom
+		_stats_panel.offset_bottom = cluster_bottom + 220.0
 	if _recap:
 		# Keep the recap card fully on-screen in portrait (390px) and desktop.
 		var half_w := minf(240.0, maxf(150.0, vw * 0.5 - 12.0))
@@ -402,9 +446,12 @@ func _layout_hud() -> void:
 		_feed_box.anchor_right = 0.0
 		_feed_box.anchor_bottom = 0.0
 		_feed_box.offset_left = 12.0
-		_feed_box.offset_top = 186.0
-		_feed_box.offset_right = minf(320.0, maxf(200.0, vw * 0.42))
-		_feed_box.offset_bottom = 360.0
+		_feed_box.offset_top = 176.0
+		var feed_w := minf(300.0, maxf(188.0, vw * 0.40))
+		if narrow:
+			feed_w = minf(240.0, maxf(180.0, vw * 0.36))
+		_feed_box.offset_right = 12.0 + feed_w
+		_feed_box.offset_bottom = 176.0 + 200.0
 
 
 func _toggle_stats() -> void:
@@ -468,7 +515,7 @@ func _push_feed(text: String, kind: String = "") -> void:
 	row.add_theme_stylebox_override("panel", st)
 	var lab := Label.new()
 	lab.text = text
-	lab.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lab.autowrap_mode = TextServer.AUTOWRAP_WORD
 	lab.add_theme_font_size_override("font_size", 13)
 	lab.add_theme_color_override("font_color", Color(0.96, 0.95, 0.88))
 	lab.add_theme_color_override("font_outline_color", Color(0.02, 0.03, 0.05, 0.95))
