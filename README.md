@@ -3,7 +3,7 @@
 Multiplayer **alien-shapeshifting** sandbox set in a simplified Memphis. You crash-land at The Dump, shapeshift into cars, props, and animals, collect and steal physical money, claim houses, and kill each other in funny ways.
 
 **Live:** [https://melqudsi.github.io/Creature/](https://melqudsi.github.io/Creature/)  
-**Current build:** `build 2026-12-01a`  
+**Current build:** `build 2026-12-01b`  
 **Stack:** Godot 4.7 client (`creature-godot/`), web-exported to the repo root and served by GitHub Pages; Supabase (anonymous auth + Postgres/RLS, REST polling every 1.5s — no Realtime).
 
 > **AI agents:** start at [`_agent_index.md`](_agent_index.md) and load only the [`docs/`](docs/) topic you need. Do not read this repo linearly.

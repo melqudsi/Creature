@@ -4,7 +4,7 @@ This file is the entry point for AI agents working on this project. It holds the
 
 ## What this project is (one paragraph)
 
-**Creature** — a multiplayer alien-shapeshifting sandbox set in a simplified Memphis. Godot 4.7 client (`creature-godot/`), web-exported to the repo root and served by GitHub Pages; Supabase (anonymous auth + Postgres/RLS, REST polling — no realtime) as the shared backend. Players shapeshift into cars/props/animals, collect and steal physical money, claim houses, and kill each other in funny ways. Live: [https://melqudsi.github.io/Creature/](https://melqudsi.github.io/Creature/). Current shipped build: **`build 2026-12-01a`**.
+**Creature** — a multiplayer alien-shapeshifting sandbox set in a simplified Memphis. Godot 4.7 client (`creature-godot/`), web-exported to the repo root and served by GitHub Pages; Supabase (anonymous auth + Postgres/RLS, REST polling — no realtime) as the shared backend. Players shapeshift into cars/props/animals, collect and steal physical money, claim houses, and kill each other in funny ways. Live: [https://melqudsi.github.io/Creature/](https://melqudsi.github.io/Creature/). Current shipped build: **`build 2026-12-01b`**.
 
 ## Rules for using this index (and in general)
 

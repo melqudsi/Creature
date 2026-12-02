@@ -4,7 +4,16 @@ This is the build-by-build record of **Creature**, moved out of `README.md` on 2
 
 **Current rules and setup live in the topic docs** (`docs/gameplay-features.md`, `docs/architecture-networking.md`, `docs/build-deploy-testing.md`, and the rest of the routing table in [`_agent_index.md`](../_agent_index.md)). Later builds supersede earlier slice notes in this file — treat this as history, not the live design.
 
-The current shipped build is **`build 2026-12-01a`**.
+The current shipped build is **`build 2026-12-01b`**.
+
+## Mobile lighting, mounted Zoo sign, and GTA Memphis splash (`build 2026-12-01b`)
+
+Follow-up to `build 2026-12-01a` after iPhone / WebGL2 playtesting:
+
+- **GL Compatibility lighting** — mobile web (`gl_compatibility` / WebGL2) was stacking ProceduralSky ambient, sun energy, filmic exposure, and glow much hotter than desktop Forward+. `main.gd` now detects `RenderingServer.get_current_rendering_method() == "gl_compatibility"` and applies a calibrated lower-energy set (sun 0.82, ambient 0.32, sky contribution 0.40, exposure 0.78, background energy 0.75, glow off) so grass, roads, buildings, and sky match the desktop look instead of washing out.
+- **Memphis Zoo sign** — `MEMPHIS ZOO` is no longer billboarded. It is world-aligned and flush-mounted on the south face of the entrance arch crossbar, slightly proud of a dark backing strip, so the letters stay readable and do not float over the zoo yard.
+- **Mobile HUD menu** — the top-left dropdown (Sign Out / Admin / SFX) uses `z_index = 80` and an opaque dark backdrop so it no longer visually clashes with the Beacon Charge bar on narrow portrait viewports.
+- **Splash** — new gritty GTA-style twilight Memphis cover (`loading_splash2.jpg`), with `object-fit: contain` on the web shell so it never stretches on mobile portrait.
 
 ## Power the Pyramid, UX/SFX, and visual polish (`build 2026-12-01a`)
 

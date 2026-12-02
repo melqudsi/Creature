@@ -76,7 +76,11 @@ html {
 #status-splash {
 	max-height: 100%;
 	max-width: 100%;
+	width: auto;
+	height: auto;
 	margin: auto;
+	object-fit: contain;
+	object-position: center center;
 }
 
 #status-splash.show-image--false {
@@ -87,6 +91,7 @@ html {
 	height: 100%;
 	width: 100%;
 	object-fit: contain;
+	object-position: center center;
 }
 
 #status-splash.use-filter--false {
@@ -269,11 +274,11 @@ window.CreatureNet = (function () {
 		</div>
 
 		<!-- Build stamp: keep the string in sync with GameConfig.BUILD_ID. -->
-		<div id="build-stamp">build 2026-12-01a</div>
+		<div id="build-stamp">build 2026-12-01b</div>
 
 		<script src="index.js"></script>
 		<script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":false,"executable":"index","experimentalVK":true,"fileSizes":{"index.pck":8700740,"index.wasm":39509339},"focusCanvas":false,"gdextensionLibs":[],"godotPoolSize":4,"serviceWorker":"index.service.worker.js"};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":false,"executable":"index","experimentalVK":true,"fileSizes":{"index.pck":5051924,"index.wasm":39509339},"focusCanvas":false,"gdextensionLibs":[],"godotPoolSize":4,"serviceWorker":"index.service.worker.js"};
 const GODOT_THREADS_ENABLED = false;
 
 // iOS installed-PWA (standalone) launches can report a STALE window.innerWidth /
