@@ -1211,8 +1211,10 @@ func _spawn_world_object(key: String, world_pos: Vector3, parent: Node3D) -> Wor
 	var obj := WorldObject.new()
 	obj.configure(_object_cfg(key))
 	obj.type_key = key
-	parent.add_child(obj)
+	# Set the tile before enter_tree so _ready()/_build_visual() can seed
+	# house styles from the real location (not Vector2.ZERO → all ranches).
 	obj.set_spawn_position(world_pos)
+	parent.add_child(obj)
 	# Parked vehicles face a pseudo-random direction hashed from their tile —
 	# stable across clients/reloads, but no more identical default rotations.
 	# (Pop-out overwrites this with the player's actual parked heading.)

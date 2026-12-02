@@ -186,7 +186,13 @@ func _build_visual() -> void:
 func set_spawn_position(pos: Vector3) -> void:
 	position = pos
 	spawn_world_pos = pos
-	spawn_tile = Vector2(GameConfig.world_to_tile(pos))
+	var tile := Vector2(GameConfig.world_to_tile(pos))
+	var changed := spawn_tile != tile
+	spawn_tile = tile
+	# Rebuild after the tile is known so suburban house styles (seeded from
+	# the tile) are not all stuck on the default ranch (seed 0).
+	if changed and is_inside_tree() and not visual.is_empty():
+		_build_visual()
 
 func is_shapeshiftable() -> bool:
 	return not form_key.is_empty() and tier == 0

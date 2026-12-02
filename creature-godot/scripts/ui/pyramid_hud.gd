@@ -707,7 +707,7 @@ func _on_stage_changed(stage: int, previous: int) -> void:
 func _build_buff_modal() -> void:
 	_buff_overlay = ColorRect.new()
 	_buff_overlay.name = "BuffModal"
-	_buff_overlay.color = Color(0.02, 0.03, 0.06, 0.88)
+	_buff_overlay.color = Color(0.02, 0.03, 0.06, 0.78)
 	_buff_overlay.visible = false
 	_buff_overlay.z_index = 80
 	_buff_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -732,14 +732,41 @@ func _show_buff_modal(stage_n: int) -> void:
 	_buff_stage = stage_n
 	for ch in _buff_overlay.get_children():
 		ch.queue_free()
+	var owned: Array = RunManager.my_buffs() if RunManager.has_method("my_buffs") else []
+	var offers: Array = RunDefs.offer_buffs(owned, stage_n, RunManager.run_number, RunManager._actor_name() if RunManager.has_method("_actor_name") else "")
+	if offers.is_empty():
+		_buff_overlay.visible = false
+		return
+
+	# Full-screen dim, then a solid card centered in the viewport so the
+	# title/cards never sit on top of the HUD countdown or haul hint.
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_buff_overlay.add_child(center)
+
+	var card_w := 358.0
+	var vp := get_viewport()
+	if vp:
+		card_w = clampf(vp.get_visible_rect().size.x - 32.0, 280.0, 420.0)
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(card_w, 0)
+	var panel_sb := StyleBoxFlat.new()
+	panel_sb.bg_color = Color(0.04, 0.05, 0.09, 0.98)
+	panel_sb.border_color = Color(0.95, 0.82, 0.35, 0.95)
+	panel_sb.set_border_width_all(2)
+	panel_sb.set_corner_radius_all(16)
+	panel_sb.content_margin_left = 16
+	panel_sb.content_margin_right = 16
+	panel_sb.content_margin_top = 18
+	panel_sb.content_margin_bottom = 16
+	panel.add_theme_stylebox_override("panel", panel_sb)
+	center.add_child(panel)
+
 	var wrap := VBoxContainer.new()
-	wrap.set_anchors_preset(Control.PRESET_FULL_RECT)
-	wrap.offset_left = 16
-	wrap.offset_right = -16
-	wrap.offset_top = 64
-	wrap.offset_bottom = -24
-	wrap.add_theme_constant_override("separation", 10)
-	_buff_overlay.add_child(wrap)
+	wrap.add_theme_constant_override("separation", 12)
+	panel.add_child(wrap)
+
 	var title := Label.new()
 	title.text = "STAGE %d UNLOCKED!\nPick 1 Buff" % stage_n
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -755,11 +782,6 @@ func _show_buff_modal(stage_n: int) -> void:
 	sub.add_theme_font_size_override("font_size", 14)
 	sub.add_theme_color_override("font_color", Color(0.9, 0.88, 0.8))
 	wrap.add_child(sub)
-	var owned: Array = RunManager.my_buffs() if RunManager.has_method("my_buffs") else []
-	var offers: Array = RunDefs.offer_buffs(owned, stage_n, RunManager.run_number, RunManager._actor_name() if RunManager.has_method("_actor_name") else "")
-	if offers.is_empty():
-		_buff_overlay.visible = false
-		return
 	for id in offers:
 		var btn := Button.new()
 		btn.focus_mode = Control.FOCUS_NONE
@@ -768,7 +790,7 @@ func _show_buff_modal(stage_n: int) -> void:
 		btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		btn.add_theme_font_size_override("font_size", 16)
 		var sb := StyleBoxFlat.new()
-		sb.bg_color = Color(0.08, 0.1, 0.16, 0.96)
+		sb.bg_color = Color(0.08, 0.1, 0.16, 1.0)
 		sb.border_color = Color(0.95, 0.82, 0.35, 0.9)
 		sb.set_border_width_all(2)
 		sb.set_corner_radius_all(12)
@@ -778,13 +800,14 @@ func _show_buff_modal(stage_n: int) -> void:
 		sb.content_margin_bottom = 10
 		btn.add_theme_stylebox_override("normal", sb)
 		var sbh := sb.duplicate()
-		sbh.bg_color = Color(0.16, 0.14, 0.08, 0.98)
+		sbh.bg_color = Color(0.16, 0.14, 0.08, 1.0)
 		btn.add_theme_stylebox_override("hover", sbh)
 		btn.add_theme_stylebox_override("pressed", sbh)
 		var buff_id := str(id)
 		btn.pressed.connect(_on_buff_picked.bind(buff_id, stage_n))
 		wrap.add_child(btn)
 	_buff_overlay.visible = true
+
 
 
 func _on_buff_picked(buff_id: String, stage_n: int) -> void:

@@ -245,18 +245,6 @@ static func _build_building() -> Node3D:
 	return _build_suburban_house(0)
 
 
-static func _build_suburban_house(style: int) -> Node3D:
-	match clampi(style, 0, 3):
-		1:
-			return _build_house_colonial()
-		2:
-			return _build_house_craftsman()
-		3:
-			return _build_house_modern()
-		_:
-			return _build_house_ranch()
-
-
 static func _house_pane_mat() -> StandardMaterial3D:
 	var pane_mat := _mat(Color(1.0, 0.88, 0.45), 0.35)
 	pane_mat.emission_enabled = true
@@ -274,127 +262,172 @@ static func _add_window(root: Node3D, pos: Vector3, w: float, h: float, pane_mat
 	root.add_child(_mesh_node(pane, pane_mat, pos + Vector3(0, 0, -0.012)))
 
 
-## 1. Brick Ranch — warm terracotta brick, charcoal hipped roof, front porch, white trim.
+static func _build_suburban_house(style: int) -> Node3D:
+	match clampi(style, 0, 3):
+		1:
+			return _build_house_colonial()
+		2:
+			return _build_house_craftsman()
+		3:
+			return _build_house_modern()
+		_:
+			return _build_house_ranch()
+
+
+static func _add_gable_roof(root: Node3D, center: Vector3, width: float, depth: float, peak: float, color: Color) -> void:
+	# Two sloped slabs that meet at a ridge running along +X. Unmistakable
+	# from the isometric camera, unlike a flat roof box.
+	var mat := _mat(color, 0.7)
+	var half := depth * 0.5
+	var hyp := sqrt(peak * peak + half * half) + 0.05
+	var slant := atan2(peak, half)
+	var slab := BoxMesh.new()
+	slab.size = Vector3(width, 0.09, hyp)
+	var front := _mesh_node(slab, mat, center + Vector3(0, peak * 0.5 + 0.02, -half * 0.5))
+	front.rotation.x = slant
+	root.add_child(front)
+	var back := _mesh_node(slab, mat, center + Vector3(0, peak * 0.5 + 0.02, half * 0.5))
+	back.rotation.x = -slant
+	root.add_child(back)
+
+
+## 1. Brick Ranch — low and wide, warm red/terracotta brick, charcoal hipped/gabled roof, porch, white trim.
 static func _build_house_ranch() -> Node3D:
 	var root := Node3D.new()
-	var brick := _mat(Color(0.62, 0.28, 0.18), 0.9)
-	var trim := Color(0.93, 0.91, 0.86)
+	var brick := _mat(Color(0.74, 0.28, 0.16), 0.9)
+	var trim := Color(0.95, 0.93, 0.88)
 	var pane := _house_pane_mat()
 	var body := BoxMesh.new()
-	body.size = Vector3(1.7, 0.78, 1.15)
-	root.add_child(_mesh_node(body, brick, Vector3(0, 0.39, 0)))
-	var roof := BoxMesh.new()
-	roof.size = Vector3(1.95, 0.16, 1.38)
-	root.add_child(_mesh_node(roof, _mat(Color(0.18, 0.18, 0.2), 0.72), Vector3(0, 0.90, 0)))
+	body.size = Vector3(1.95, 0.62, 1.15)
+	root.add_child(_mesh_node(body, brick, Vector3(0, 0.31, 0)))
+	_add_gable_roof(root, Vector3(0, 0.62, 0), 2.2, 1.45, 0.42, Color(0.16, 0.16, 0.18))
 	var eave := BoxMesh.new()
-	eave.size = Vector3(2.0, 0.04, 1.42)
-	root.add_child(_mesh_node(eave, _mat(trim, 0.8), Vector3(0, 0.82, 0)))
+	eave.size = Vector3(2.15, 0.04, 1.42)
+	root.add_child(_mesh_node(eave, _mat(trim, 0.8), Vector3(0, 0.64, 0)))
 	var porch := BoxMesh.new()
-	porch.size = Vector3(0.9, 0.07, 0.32)
-	root.add_child(_mesh_node(porch, _mat(Color(0.42, 0.32, 0.22), 0.85), Vector3(0, 0.04, -0.72)))
+	porch.size = Vector3(1.0, 0.07, 0.38)
+	root.add_child(_mesh_node(porch, _mat(Color(0.42, 0.32, 0.22), 0.85), Vector3(0, 0.04, -0.76)))
 	var post := BoxMesh.new()
-	post.size = Vector3(0.06, 0.42, 0.06)
-	root.add_child(_mesh_node(post, _mat(trim, 0.8), Vector3(-0.38, 0.28, -0.82)))
-	root.add_child(_mesh_node(post, _mat(trim, 0.8), Vector3(0.38, 0.28, -0.82)))
+	post.size = Vector3(0.07, 0.38, 0.07)
+	root.add_child(_mesh_node(post, _mat(trim, 0.8), Vector3(-0.42, 0.26, -0.90)))
+	root.add_child(_mesh_node(post, _mat(trim, 0.8), Vector3(0.42, 0.26, -0.90)))
+	var rooflet := BoxMesh.new()
+	rooflet.size = Vector3(1.1, 0.04, 0.42)
+	root.add_child(_mesh_node(rooflet, _mat(Color(0.16, 0.16, 0.18), 0.7), Vector3(0, 0.48, -0.82)))
 	var door := BoxMesh.new()
-	door.size = Vector3(0.26, 0.44, 0.04)
-	root.add_child(_mesh_node(door, _mat(Color(0.22, 0.12, 0.08)), Vector3(0, 0.28, -0.59)))
-	_add_window(root, Vector3(-0.52, 0.46, -0.58), 0.32, 0.28, pane, trim)
-	_add_window(root, Vector3(0.52, 0.46, -0.58), 0.32, 0.28, pane, trim)
+	door.size = Vector3(0.28, 0.40, 0.04)
+	root.add_child(_mesh_node(door, _mat(Color(0.22, 0.12, 0.08)), Vector3(0, 0.26, -0.59)))
+	_add_window(root, Vector3(-0.62, 0.38, -0.58), 0.36, 0.26, pane, trim)
+	_add_window(root, Vector3(0.62, 0.38, -0.58), 0.36, 0.26, pane, trim)
 	var chim := BoxMesh.new()
-	chim.size = Vector3(0.16, 0.32, 0.16)
-	root.add_child(_mesh_node(chim, brick, Vector3(0.55, 1.12, 0.15)))
+	chim.size = Vector3(0.18, 0.42, 0.18)
+	root.add_child(_mesh_node(chim, brick, Vector3(0.7, 1.12, 0.1)))
 	return root
 
 
-## 2. Two-Story Colonial — cream/pale-blue siding, garage door, shutters, steep gable.
+## 2. Two-Story Colonial — tall cream/pale-blue siding, attached garage, shutters, steep gable.
 static func _build_house_colonial() -> Node3D:
 	var root := Node3D.new()
-	var siding := _mat(Color(0.78, 0.84, 0.90), 0.88)
-	var trim := Color(0.95, 0.95, 0.93)
+	var siding := _mat(Color(0.76, 0.85, 0.94), 0.86)
+	var trim := Color(0.97, 0.97, 0.95)
 	var pane := _house_pane_mat()
 	var body := BoxMesh.new()
-	body.size = Vector3(1.35, 1.35, 1.1)
-	root.add_child(_mesh_node(body, siding, Vector3(-0.2, 0.675, 0)))
+	body.size = Vector3(1.25, 1.55, 1.15)
+	root.add_child(_mesh_node(body, siding, Vector3(-0.28, 0.775, 0)))
+	_add_gable_roof(root, Vector3(-0.28, 1.55, 0), 1.5, 1.4, 0.7, Color(0.42, 0.16, 0.12))
 	var garage := BoxMesh.new()
-	garage.size = Vector3(0.7, 0.7, 1.0)
-	root.add_child(_mesh_node(garage, siding, Vector3(0.72, 0.35, 0.05)))
+	garage.size = Vector3(0.85, 0.72, 1.05)
+	root.add_child(_mesh_node(garage, siding, Vector3(0.78, 0.36, 0.05)))
+	_add_gable_roof(root, Vector3(0.78, 0.72, 0.05), 1.0, 1.2, 0.32, Color(0.42, 0.16, 0.12))
 	var gdoor := BoxMesh.new()
-	gdoor.size = Vector3(0.55, 0.5, 0.04)
-	root.add_child(_mesh_node(gdoor, _mat(Color(0.25, 0.28, 0.32), 0.7), Vector3(0.72, 0.32, -0.5)))
-	var roof := BoxMesh.new()
-	roof.size = Vector3(1.55, 0.22, 1.28)
-	root.add_child(_mesh_node(roof, _mat(Color(0.28, 0.16, 0.14), 0.72), Vector3(-0.2, 1.45, 0)))
-	var roof2 := BoxMesh.new()
-	roof2.size = Vector3(0.85, 0.12, 1.12)
-	root.add_child(_mesh_node(roof2, _mat(Color(0.28, 0.16, 0.14), 0.72), Vector3(0.72, 0.78, 0.05)))
+	gdoor.size = Vector3(0.62, 0.52, 0.05)
+	root.add_child(_mesh_node(gdoor, _mat(Color(0.22, 0.24, 0.28), 0.7), Vector3(0.78, 0.32, -0.49)))
+	# Garage door slats.
+	var slat := BoxMesh.new()
+	slat.size = Vector3(0.58, 0.025, 0.02)
+	for i in 4:
+		root.add_child(_mesh_node(slat, _mat(Color(0.32, 0.34, 0.38), 0.7), Vector3(0.78, 0.16 + i * 0.11, -0.52)))
 	var door := BoxMesh.new()
-	door.size = Vector3(0.24, 0.48, 0.04)
-	root.add_child(_mesh_node(door, _mat(Color(0.35, 0.12, 0.12)), Vector3(-0.2, 0.28, -0.56)))
-	# Shuttered windows, two stories.
-	for y in [0.48, 1.05]:
-		for x in [-0.62, 0.22]:
-			_add_window(root, Vector3(x, y, -0.56), 0.28, 0.28, pane, trim)
+	door.size = Vector3(0.24, 0.50, 0.04)
+	root.add_child(_mesh_node(door, _mat(Color(0.45, 0.12, 0.12)), Vector3(-0.28, 0.30, -0.59)))
+	# Two stories of shuttered windows.
+	for y in [0.50, 1.15]:
+		for x in [-0.68, 0.12]:
+			_add_window(root, Vector3(x, y, -0.59), 0.28, 0.30, pane, trim)
 			var shut := BoxMesh.new()
-			shut.size = Vector3(0.06, 0.28, 0.02)
-			root.add_child(_mesh_node(shut, _mat(Color(0.18, 0.28, 0.45), 0.8), Vector3(x - 0.18, y, -0.56)))
-			root.add_child(_mesh_node(shut, _mat(Color(0.18, 0.28, 0.45), 0.8), Vector3(x + 0.18, y, -0.56)))
+			shut.size = Vector3(0.07, 0.30, 0.025)
+			root.add_child(_mesh_node(shut, _mat(Color(0.14, 0.24, 0.48), 0.8), Vector3(x - 0.19, y, -0.59)))
+			root.add_child(_mesh_node(shut, _mat(Color(0.14, 0.24, 0.48), 0.8), Vector3(x + 0.19, y, -0.59)))
 	return root
 
 
-## 3. Craftsman Bungalow — sage/tan siding, stone porch pillars, dormer overhang.
+## 3. Craftsman Bungalow — sage green / warm tan, stone porch pillars, dormer, wide overhang.
 static func _build_house_craftsman() -> Node3D:
 	var root := Node3D.new()
-	var siding := _mat(Color(0.55, 0.58, 0.42), 0.88)
-	var stone := _mat(Color(0.55, 0.5, 0.42), 0.95)
-	var trim := Color(0.9, 0.86, 0.74)
+	var siding := _mat(Color(0.40, 0.55, 0.34), 0.88)
+	var stone := _mat(Color(0.62, 0.54, 0.40), 0.95)
+	var tan := _mat(Color(0.72, 0.60, 0.40), 0.88)
+	var trim := Color(0.93, 0.88, 0.72)
 	var pane := _house_pane_mat()
 	var body := BoxMesh.new()
-	body.size = Vector3(1.55, 0.85, 1.2)
-	root.add_child(_mesh_node(body, siding, Vector3(0, 0.425, 0)))
-	var roof := BoxMesh.new()
-	roof.size = Vector3(1.9, 0.18, 1.55)
-	root.add_child(_mesh_node(roof, _mat(Color(0.32, 0.22, 0.14), 0.72), Vector3(0, 0.98, -0.05)))
+	body.size = Vector3(1.60, 0.88, 1.20)
+	root.add_child(_mesh_node(body, siding, Vector3(0, 0.44, 0)))
+	# Wide-eave gable, lower pitch than the colonial.
+	_add_gable_roof(root, Vector3(0, 0.88, 0.05), 2.15, 1.85, 0.50, Color(0.40, 0.24, 0.12))
+	# Front dormer with its own little gable.
 	var dormer := BoxMesh.new()
-	dormer.size = Vector3(0.55, 0.28, 0.4)
-	root.add_child(_mesh_node(dormer, siding, Vector3(0, 1.12, -0.35)))
-	_add_window(root, Vector3(0, 1.12, -0.55), 0.28, 0.18, pane, trim)
+	dormer.size = Vector3(0.62, 0.32, 0.50)
+	root.add_child(_mesh_node(dormer, tan, Vector3(0, 1.18, -0.42)))
+	_add_gable_roof(root, Vector3(0, 1.34, -0.42), 0.75, 0.62, 0.22, Color(0.40, 0.24, 0.12))
+	_add_window(root, Vector3(0, 1.20, -0.68), 0.32, 0.20, pane, trim)
 	var porch := BoxMesh.new()
-	porch.size = Vector3(1.2, 0.08, 0.38)
-	root.add_child(_mesh_node(porch, _mat(Color(0.4, 0.3, 0.2), 0.85), Vector3(0, 0.04, -0.78)))
+	porch.size = Vector3(1.35, 0.08, 0.45)
+	root.add_child(_mesh_node(porch, _mat(Color(0.40, 0.30, 0.18), 0.85), Vector3(0, 0.04, -0.82)))
 	var pillar := BoxMesh.new()
-	pillar.size = Vector3(0.14, 0.5, 0.14)
-	root.add_child(_mesh_node(pillar, stone, Vector3(-0.48, 0.32, -0.88)))
-	root.add_child(_mesh_node(pillar, stone, Vector3(0.48, 0.32, -0.88)))
+	pillar.size = Vector3(0.18, 0.58, 0.18)
+	root.add_child(_mesh_node(pillar, stone, Vector3(-0.52, 0.37, -0.98)))
+	root.add_child(_mesh_node(pillar, stone, Vector3(0.52, 0.37, -0.98)))
+	var beam := BoxMesh.new()
+	beam.size = Vector3(1.35, 0.08, 0.10)
+	root.add_child(_mesh_node(beam, tan, Vector3(0, 0.68, -0.98)))
 	var door := BoxMesh.new()
-	door.size = Vector3(0.26, 0.46, 0.04)
-	root.add_child(_mesh_node(door, _mat(Color(0.3, 0.18, 0.1)), Vector3(0, 0.31, -0.62)))
-	_add_window(root, Vector3(-0.48, 0.5, -0.61), 0.34, 0.28, pane, trim)
-	_add_window(root, Vector3(0.48, 0.5, -0.61), 0.34, 0.28, pane, trim)
+	door.size = Vector3(0.28, 0.48, 0.04)
+	root.add_child(_mesh_node(door, _mat(Color(0.32, 0.18, 0.08)), Vector3(0, 0.32, -0.62)))
+	_add_window(root, Vector3(-0.50, 0.52, -0.62), 0.36, 0.30, pane, trim)
+	_add_window(root, Vector3(0.50, 0.52, -0.62), 0.36, 0.30, pane, trim)
 	return root
 
 
-## 4. Modern Suburban — stucco white/gray, warm wood accent, shed roof, big windows.
+## 4. Modern Suburban — crisp white/gray stucco, warm wood accent, slanted shed roof, big glass.
 static func _build_house_modern() -> Node3D:
 	var root := Node3D.new()
-	var stucco := _mat(Color(0.86, 0.86, 0.84), 0.86)
-	var wood := _mat(Color(0.55, 0.35, 0.18), 0.8)
-	var trim := Color(0.2, 0.2, 0.2)
+	var stucco := _mat(Color(0.93, 0.93, 0.91), 0.82)
+	var gray := _mat(Color(0.62, 0.64, 0.66), 0.82)
+	var wood := _mat(Color(0.66, 0.38, 0.16), 0.78)
+	var trim := Color(0.18, 0.18, 0.18)
 	var pane := _house_pane_mat()
-	var body := BoxMesh.new()
-	body.size = Vector3(1.6, 0.95, 1.15)
-	root.add_child(_mesh_node(body, stucco, Vector3(0, 0.475, 0)))
+	# Split-level: lower wide wing + taller glass wing.
+	var low := BoxMesh.new()
+	low.size = Vector3(1.15, 0.85, 1.15)
+	root.add_child(_mesh_node(low, stucco, Vector3(-0.45, 0.425, 0)))
+	var tall := BoxMesh.new()
+	tall.size = Vector3(0.95, 1.25, 1.15)
+	root.add_child(_mesh_node(tall, gray, Vector3(0.70, 0.625, 0)))
 	var accent := BoxMesh.new()
-	accent.size = Vector3(0.45, 0.95, 1.16)
-	root.add_child(_mesh_node(accent, wood, Vector3(-0.7, 0.475, 0)))
+	accent.size = Vector3(0.18, 1.25, 1.17)
+	root.add_child(_mesh_node(accent, wood, Vector3(0.22, 0.625, 0)))
+	# Single slanted shed roof, higher at the back, over both wings.
 	var roof := BoxMesh.new()
-	roof.size = Vector3(1.85, 0.08, 1.4)
-	root.add_child(_mesh_node(roof, _mat(Color(0.22, 0.22, 0.24), 0.5, 0.2), Vector3(0.05, 1.02, -0.04)))
+	roof.size = Vector3(2.35, 0.07, 1.70)
+	var roof_n := _mesh_node(roof, _mat(Color(0.22, 0.22, 0.24), 0.45, 0.15), Vector3(0.12, 1.28, -0.02))
+	roof_n.rotation.x = 0.28
+	root.add_child(roof_n)
 	var door := BoxMesh.new()
-	door.size = Vector3(0.22, 0.5, 0.04)
-	root.add_child(_mesh_node(door, wood, Vector3(-0.15, 0.3, -0.59)))
-	_add_window(root, Vector3(0.45, 0.55, -0.58), 0.7, 0.42, pane, trim)
-	_add_window(root, Vector3(-0.7, 0.6, -0.58), 0.28, 0.38, pane, trim)
+	door.size = Vector3(0.22, 0.52, 0.04)
+	root.add_child(_mesh_node(door, wood, Vector3(-0.25, 0.32, -0.59)))
+	# Big modern windows.
+	_add_window(root, Vector3(0.70, 0.70, -0.59), 0.70, 0.70, pane, trim)
+	_add_window(root, Vector3(-0.70, 0.50, -0.59), 0.42, 0.32, pane, trim)
 	return root
 
 
