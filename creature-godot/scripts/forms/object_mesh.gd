@@ -283,11 +283,14 @@ static func _add_gable_roof(root: Node3D, center: Vector3, width: float, depth: 
 	var slant := atan2(peak, half)
 	var slab := BoxMesh.new()
 	slab.size = Vector3(width, 0.09, hyp)
+	# Rotate so the shared ridge stays high and each eave drops: +X is
+	# right-handed, so the front slab (-Z) needs a negative pitch and the
+	# back slab (+Z) a positive one — the opposite signs make a V / butterfly.
 	var front := _mesh_node(slab, mat, center + Vector3(0, peak * 0.5 + 0.02, -half * 0.5))
-	front.rotation.x = slant
+	front.rotation.x = -slant
 	root.add_child(front)
 	var back := _mesh_node(slab, mat, center + Vector3(0, peak * 0.5 + 0.02, half * 0.5))
-	back.rotation.x = -slant
+	back.rotation.x = slant
 	root.add_child(back)
 
 
