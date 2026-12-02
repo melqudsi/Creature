@@ -81,22 +81,71 @@ const ROADS: Array = [
 	{"name": "Lamar Ave", "rect": Rect2i(38, 30, 2, 14), "kind": "street"},
 	{"name": "Lamar Ave", "rect": Rect2i(38, 44, 26, 2), "kind": "street"},
 	{"name": "Lamar Ave", "rect": Rect2i(62, 46, 2, 30), "kind": "street"},
+	# --- Suburban residential side streets (connect to the avenues / interstates) ---
+	# Bartlett (north of I-40)
+	{"name": "Bartlett St", "rect": Rect2i(80, 0, 2, 18), "kind": "street"},
+	{"name": "Bartlett St", "rect": Rect2i(92, 0, 2, 18), "kind": "street"},
+	{"name": "Elmore Rd", "rect": Rect2i(104, 0, 2, 18), "kind": "street"},
+	{"name": "Appling Rd", "rect": Rect2i(128, 0, 2, 18), "kind": "street"},
+	{"name": "Brunswick Rd", "rect": Rect2i(138, 0, 2, 18), "kind": "street"},
+	{"name": "Yale Rd", "rect": Rect2i(70, 12, 90, 2), "kind": "street"},
+	{"name": "Bartlett Cv", "rect": Rect2i(82, 14, 10, 2), "kind": "street"},
+	# East Memphis
+	{"name": "Mendenhall Rd", "rect": Rect2i(76, 18, 2, 40), "kind": "street"},
+	{"name": "Ridgeway Rd", "rect": Rect2i(88, 18, 2, 40), "kind": "street"},
+	{"name": "Kirby Pkwy", "rect": Rect2i(96, 18, 2, 40), "kind": "street"},
+	{"name": "Park Ave", "rect": Rect2i(70, 42, 30, 2), "kind": "street"},
+	{"name": "Quince Rd", "rect": Rect2i(70, 50, 30, 2), "kind": "street"},
+	# Cordova (I-40 to Poplar)
+	{"name": "Cordova Rd", "rect": Rect2i(108, 18, 2, 18), "kind": "street"},
+	{"name": "Trinity Rd", "rect": Rect2i(128, 18, 2, 18), "kind": "street"},
+	{"name": "Berryhill Rd", "rect": Rect2i(152, 18, 2, 18), "kind": "street"},
+	{"name": "Dexter Rd", "rect": Rect2i(100, 30, 60, 2), "kind": "street"},
+	{"name": "Cordova Cv", "rect": Rect2i(130, 26, 8, 2), "kind": "street"},
+	# Germantown (the big empty stretch between Poplar and Winchester)
+	{"name": "Farmington Blvd", "rect": Rect2i(100, 44, 60, 2), "kind": "street"},
+	{"name": "Poplar Estates", "rect": Rect2i(100, 54, 60, 2), "kind": "street"},
+	{"name": "Forest Hill Irene", "rect": Rect2i(100, 64, 60, 2), "kind": "street"},
+	{"name": "West St", "rect": Rect2i(108, 34, 2, 42), "kind": "street"},
+	{"name": "Hacks Cross Rd", "rect": Rect2i(128, 34, 2, 42), "kind": "street"},
+	{"name": "Johnson Rd", "rect": Rect2i(136, 34, 2, 42), "kind": "street"},
+	{"name": "Red Banks Rd", "rect": Rect2i(152, 34, 2, 42), "kind": "street"},
+	{"name": "Germantown Cv", "rect": Rect2i(110, 48, 8, 2), "kind": "street"},
+	# Collierville (Winchester to the south edge)
+	{"name": "West St S", "rect": Rect2i(108, 76, 2, 36), "kind": "street"},
+	{"name": "Hacks Cross S", "rect": Rect2i(128, 76, 2, 36), "kind": "street"},
+	{"name": "Byhalia Rd", "rect": Rect2i(136, 76, 2, 36), "kind": "street"},
+	{"name": "Red Banks S", "rect": Rect2i(152, 76, 2, 36), "kind": "street"},
+	{"name": "South St", "rect": Rect2i(100, 84, 60, 2), "kind": "street"},
+	{"name": "Shelton Rd", "rect": Rect2i(100, 100, 60, 2), "kind": "street"},
+	{"name": "Collierville Cv", "rect": Rect2i(130, 88, 8, 2), "kind": "street"},
+	# South Memphis residential (avoid the airport + The Dump)
+	{"name": "Lauderdale St", "rect": Rect2i(32, 56, 2, 40), "kind": "street"},
+	{"name": "Person Ave", "rect": Rect2i(42, 56, 2, 54), "kind": "street"},
+	{"name": "Getwell Rd", "rect": Rect2i(64, 56, 2, 20), "kind": "street"},
+	{"name": "Perkins Rd", "rect": Rect2i(82, 58, 2, 18), "kind": "street"},
+	{"name": "Hickory Hill", "rect": Rect2i(92, 58, 2, 18), "kind": "street"},
+	{"name": "Raines Rd", "rect": Rect2i(16, 64, 84, 2), "kind": "street"},
+	{"name": "Shelby Dr", "rect": Rect2i(30, 84, 28, 2), "kind": "street"},
+	{"name": "Holmes Rd", "rect": Rect2i(30, 108, 70, 2), "kind": "street"},
+	{"name": "Whitehaven Ct", "rect": Rect2i(34, 68, 8, 2), "kind": "street"},
 ]
 
 ## Per-region procedural scatter (houses/trees/towers). Rects stay inside the
 ## region and away from region-edge roads; water/roads/old-world/crowding are
 ## rejected at generation time.
 const SCATTER_SPECS: Array = [
-	{"rect": Rect2i(16, 2, 53, 15), "houses": 8, "trees": 10},    # North Memphis
+	# Houses in snap regions come from street-snapped lots, not random scatter.
+	{"rect": Rect2i(16, 2, 53, 15), "houses": 0, "trees": 14},    # North Memphis
 	{"rect": Rect2i(19, 21, 15, 26), "towers": 9},                # Downtown core
-	{"rect": Rect2i(35, 19, 33, 36), "houses": 10, "trees": 8},   # Midtown
-	{"rect": Rect2i(71, 19, 28, 37), "houses": 16, "trees": 12},  # East Memphis
-	{"rect": Rect2i(72, 2, 85, 14), "houses": 16, "trees": 12},    # Bartlett
-	{"rect": Rect2i(101, 20, 57, 13), "houses": 14, "trees": 11},  # Cordova
-	{"rect": Rect2i(101, 37, 57, 31), "houses": 18, "trees": 14},  # Germantown
-	{"rect": Rect2i(101, 72, 57, 38), "houses": 16, "trees": 14},  # Collierville
-	{"rect": Rect2i(16, 59, 82, 50), "houses": 16, "trees": 12},   # South Memphis
-	{"rect": Rect2i(7, 27, 6, 16), "trees": 6},                   # Mud Island park
+	{"rect": Rect2i(35, 19, 33, 36), "houses": 0, "trees": 12},   # Midtown
+	{"rect": Rect2i(71, 19, 28, 37), "houses": 0, "trees": 16},  # East Memphis
+	{"rect": Rect2i(72, 2, 85, 14), "houses": 0, "trees": 16},    # Bartlett
+	{"rect": Rect2i(101, 20, 57, 13), "houses": 0, "trees": 14},  # Cordova
+	{"rect": Rect2i(101, 37, 57, 31), "houses": 0, "trees": 18},  # Germantown
+	{"rect": Rect2i(101, 72, 57, 38), "houses": 0, "trees": 18},  # Collierville
+	{"rect": Rect2i(16, 59, 82, 50), "houses": 0, "trees": 16},   # South Memphis
+	{"rect": Rect2i(7, 27, 6, 16), "trees": 8},                   # Mud Island park
 ]
 
 ## Overton Park: trees east of the zoo (not inside the zoo footprint).
@@ -266,6 +315,17 @@ static func is_water(tile: Vector2i) -> bool:
 		return false
 	return true
 
+const SUBURB_REGION_NAMES := {
+	"Bartlett": true, "Cordova": true, "Germantown": true,
+	"Collierville": true, "East Memphis": true, "South Memphis": true,
+}
+
+static func is_suburb_region(name: String) -> bool:
+	return SUBURB_REGION_NAMES.has(name)
+
+static func is_house_snap_region(name: String) -> bool:
+	return is_suburb_region(name) or name == "Midtown" or name == "North Memphis"
+
 static func is_road(tile: Vector2i) -> bool:
 	for r in ROADS:
 		if (r["rect"] as Rect2i).has_point(tile):
@@ -362,6 +422,8 @@ static func _scatter() -> Dictionary:
 	for t in OVERTON_PARK_TREES:
 		trees.append(t)
 		used[t] = true
+	# Street-snapped suburban / midtown lots first so trees never land on them.
+	_register_street_house_lots(used, houses)
 	# Fixed iteration order keeps generation deterministic across clients.
 	for spec in SCATTER_SPECS:
 		var rect: Rect2i = spec["rect"]
@@ -411,3 +473,140 @@ static func _fill(rng: RandomNumberGenerator, rect: Rect2i, count: int, out: Arr
 		used[t] = true
 		out.append(t)
 		placed += 1
+
+
+## Facing cache: house tile -> Vector2i direction toward the street it faces.
+static var _house_face: Dictionary = {}
+
+const LOT_STEP := 3
+const LOT_SETBACK := 2
+
+static func house_face_dir(tile: Vector2i) -> Vector2i:
+	if _scatter().is_empty():
+		pass
+	if _house_face.has(tile):
+		return _house_face[tile]
+	return _nearest_road_dir(tile)
+
+
+static func house_face_yaw(tile: Vector2i) -> float:
+	var d := house_face_dir(tile)
+	if d.x > 0:
+		return PI * 0.5
+	if d.x < 0:
+		return -PI * 0.5
+	if d.y > 0:
+		return PI
+	return 0.0
+
+
+static func house_driveway_tile(house: Vector2i) -> Vector2i:
+	var d := house_face_dir(house)
+	if d == Vector2i.ZERO:
+		return house
+	return house + d
+
+
+static func house_curb_tile(house: Vector2i) -> Vector2i:
+	# A curb slot just beside the driveway, still off the asphalt.
+	var d := house_face_dir(house)
+	if d == Vector2i.ZERO:
+		return house
+	var side := Vector2i(-d.y, d.x)
+	return house + d + side
+
+
+static func parked_vehicle_yaw(tile: Vector2) -> float:
+	var ti := Vector2i(int(floor(tile.x)), int(floor(tile.y)))
+	var neighbors: Array[Vector2i] = [
+		Vector2i.ZERO, Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)
+	]
+	for n in neighbors:
+		var h: Vector2i = ti - n
+		if _house_face.has(h) and (house_driveway_tile(h) == ti or house_curb_tile(h) == ti or h == ti):
+			return house_face_yaw(h)
+	# Align parallel to the nearest road.
+	var d := _nearest_road_dir(ti)
+	if d.x != 0:
+		return 0.0 if (absi(hash(ti)) % 2 == 0) else PI
+	if d.y != 0:
+		return PI * 0.5 if (absi(hash(ti)) % 2 == 0) else -PI * 0.5
+	return float(absi(hash(ti)) % 6283) * 0.001
+
+
+static func _nearest_road_dir(tile: Vector2i) -> Vector2i:
+	for radius in range(1, 7):
+		for d in [Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 0), Vector2i(-1, 0)]:
+			if is_road(tile + d * radius):
+				return d
+	return Vector2i(0, 1)
+
+
+static func _tile_in_map(t: Vector2i) -> bool:
+	return t.x >= 1 and t.y >= 1 and t.x <= GameConfig.MAP_W - 2 and t.y <= GameConfig.MAP_H - 2
+
+
+static func _lot_ok(house: Vector2i, drive: Vector2i, used: Dictionary) -> bool:
+	if not _tile_in_map(house) or not _tile_in_map(drive):
+		return false
+	if used.has(house) or used.has(drive):
+		return false
+	if is_water(house) or is_water(drive) or is_road(house) or is_road(drive):
+		return false
+	if OLD_WORLD_RECT.has_point(house) or OLD_WORLD_RECT.has_point(drive):
+		return false
+	if GameConfig.LANDFILL_RECT.has_point(house) or GameConfig.LANDFILL_RECT.has_point(drive):
+		return false
+	for r in landmark_clear_rects():
+		var rect: Rect2i = r
+		if rect.has_point(house) or rect.has_point(drive):
+			return false
+	for n in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+		if used.has(house + n):
+			return false
+	return true
+
+
+static func _register_street_house_lots(used: Dictionary, houses: Array[Vector2i]) -> void:
+	_house_face.clear()
+	for road in ROADS:
+		if str(road.get("kind", "")) != "street":
+			continue
+		var rect: Rect2i = road["rect"]
+		var horizontal := rect.size.x >= rect.size.y
+		if horizontal:
+			var y0 := rect.position.y
+			var y1 := rect.position.y + rect.size.y - 1
+			var x := rect.position.x + 1
+			while x < rect.position.x + rect.size.x - 1:
+				for side in [-1, 1]:
+					var edge := y0 if side < 0 else y1
+					var house := Vector2i(x, edge + side * LOT_SETBACK)
+					var drive := Vector2i(x, edge + side)
+					if not is_house_snap_region(region_name(Vector2(house))):
+						continue
+					if not _lot_ok(house, drive, used):
+						continue
+					used[house] = true
+					used[drive] = true
+					houses.append(house)
+					_house_face[house] = Vector2i(0, -side)
+				x += LOT_STEP
+		else:
+			var x0 := rect.position.x
+			var x1 := rect.position.x + rect.size.x - 1
+			var y := rect.position.y + 1
+			while y < rect.position.y + rect.size.y - 1:
+				for side in [-1, 1]:
+					var edge := x0 if side < 0 else x1
+					var house := Vector2i(edge + side * LOT_SETBACK, y)
+					var drive := Vector2i(edge + side, y)
+					if not is_house_snap_region(region_name(Vector2(house))):
+						continue
+					if not _lot_ok(house, drive, used):
+						continue
+					used[house] = true
+					used[drive] = true
+					houses.append(house)
+					_house_face[house] = Vector2i(-side, 0)
+				y += LOT_STEP

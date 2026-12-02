@@ -34,6 +34,12 @@ static func _death_you(reason: String) -> Array:
 				"You got Altima'd so hard your insurance filed a restraining order.",
 				"A 2009 Altima with a missing hubcap made you a hood ornament. Classy.",
 			]
+		FormDefs.DEATH_KAREN:
+			return [
+				"A white SUV named Karen just ended you and asked to speak to the mothership.",
+				"You got HOA'd. The Karen barely slowed down, just blinked and kept going to Costco.",
+				"A suburban SUV turned you into a speed bump and filed a complaint about the blood.",
+			]
 		FormDefs.DEATH_ROADKILL:
 			return [
 				"You became a new pothole filling on Poplar. Congratulations, civic hero.",
@@ -138,6 +144,11 @@ static func _death_feed(reason: String, name: String) -> Array:
 				"%s just got Altima'd into next week. No bumper, no mercy." % name,
 				"An Altima folded %s like a lawn chair on Summer Ave." % name,
 				"%s is now a hood ornament. The Altima is already at a red light, smoking." % name,
+			]
+		FormDefs.DEATH_KAREN:
+			return [
+				"A Karen in a white SUV folded %s like a yoga mat in a Costco parking lot." % name,
+				"%s got HOA'd by a suburban SUV that did not even put the phone down." % name,
 			]
 		FormDefs.DEATH_ROADKILL:
 			return [
@@ -361,6 +372,12 @@ static func became(form_key: String) -> String:
 		return pick([
 			"You became a Truck. Vaults go in the bed. Pedestrians go in the rumor mill.",
 			"Big truck energy. Try not to compensate too hard on Union.",
+		])
+	if form_key == FormDefs.KAREN:
+		return pick([
+			"You became a Karen. White SUV, third-row leftovers, ready to speak to the manager.",
+			"You hopped in a Karen. The HOA already emailed the group chat about your parking.",
+			"White SUV, soccer-practice energy, no chill in the turn lane. You're a Karen now.",
 		])
 	return pick([
 		"You became a %s. Try not to die immediately." % FormDefs.display(form_key),

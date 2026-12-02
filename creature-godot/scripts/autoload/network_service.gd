@@ -458,8 +458,8 @@ func _maybe_cleanup_burb_altimas(rows: Array) -> Array:
 # ---------------------------------------------------------------------------
 
 ## Minimum idle stacks world-wide AND per region (see _maybe_topup_money_stacks).
-const MONEY_STACK_FLOOR := 72
-const MONEY_PER_REGION_FLOOR := 6
+const MONEY_STACK_FLOOR := 150
+const MONEY_PER_REGION_FLOOR := 15
 ## How often each client re-evaluates the floor.
 const MONEY_TOPUP_INTERVAL_MS := 60_000
 

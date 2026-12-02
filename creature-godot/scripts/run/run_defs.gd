@@ -43,6 +43,7 @@ const OVERDRIVE_UNLOCK_STAGE := 8
 const FORM_UNLOCK_STAGE := {
 	"alien": 1,
 	"altima": 1,
+	"karen": 1,
 	"shopping_cart": 1,
 	"house": 1,
 	"tree": 1,

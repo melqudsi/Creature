@@ -1059,6 +1059,8 @@ func _object_cfg(key: String) -> Dictionary:
 			return {"kind": "prop", "form_key": FormDefs.CHARGER, "visual": "charger", "radius": 0.55, "display_name": "Dodge Charger With Temp Tags"}
 		"truck":
 			return {"kind": "prop", "form_key": FormDefs.TRUCK, "visual": "truck", "radius": 0.65, "display_name": "Truck"}
+		"karen":
+			return {"kind": "prop", "form_key": FormDefs.KAREN, "visual": "karen", "radius": 0.6, "display_name": "Karen"}
 		"atm":
 			# Not shapeshiftable — a loot piñata: any vehicle ramming it bursts
 			# out 4 cash stacks (see try_strike_atm), then it reseeds after a delay.
@@ -1226,14 +1228,14 @@ func _spawn_world_object(key: String, world_pos: Vector3, parent: Node3D) -> Wor
 
 func _parked_yaw(world_pos: Vector3) -> float:
 	var t := GameConfig.world_to_tile(world_pos)
-	return float(absi(hash(t)) % 6283) * 0.001
+	return MemphisLayout.parked_vehicle_yaw(t)
 
 ## Houses snap to face SOUTH (yaw PI) or EAST (yaw -PI/2) — the two faces the
 ## camera can see — so the front door and Big House vault windows always show.
 ## Tile-hashed so every client agrees.
 static func house_yaw(world_pos: Vector3) -> float:
 	var t := GameConfig.world_to_tile(world_pos)
-	return PI if absi(hash(t)) % 2 == 0 else -PI * 0.5
+	return MemphisLayout.house_face_yaw(Vector2i(int(floor(t.x)), int(floor(t.y))))
 
 ## Nearest camera-visible facing for a given free rotation (pop-out snap).
 static func snap_house_yaw(yaw: float) -> float:
@@ -2342,7 +2344,13 @@ func spawn_vehicle_wreck(world_pos: Vector3, form_key: String) -> void:
 	root.position = Vector3(world_pos.x, 0.0, world_pos.z)
 	add_child(root)
 	var is_bus := form_key == FormDefs.MATA_BUS
-	var body_col := Color(0.15, 0.28, 0.55) if not is_bus else Color(0.93, 0.94, 0.95)
+	var body_col := Color(0.15, 0.28, 0.55)
+	if is_bus or form_key == FormDefs.KAREN:
+		body_col = Color(0.93, 0.94, 0.95)
+	elif form_key == FormDefs.CHARGER:
+		body_col = Color(0.08, 0.08, 0.1)
+	elif form_key == FormDefs.TRUCK:
+		body_col = Color(0.55, 0.35, 0.12)
 	var part_mat := StandardMaterial3D.new()
 	part_mat.albedo_color = body_col
 	part_mat.roughness = 0.55
@@ -2624,20 +2632,13 @@ func _build_suburb_dressing() -> void:
 	root = Node3D.new()
 	root.name = "SuburbDressing"
 	add_child(root)
-	var suburbs := {
-		"East Memphis": true, "Bartlett": true, "Cordova": true,
-		"Germantown": true, "Collierville": true, "South Memphis": true,
-	}
 	var rng := RandomNumberGenerator.new()
 	rng.seed = MemphisLayout.SCATTER_SEED + 77
 	var house_i := 0
-	var batches := {}
-	var used := {}
 	for pos in MemphisLayout.house_tiles():
 		var region := MemphisLayout.region_name(Vector2(pos))
-		if not suburbs.has(region):
+		if not MemphisLayout.is_house_snap_region(region):
 			continue
-		# Skip houses sitting in The Dump yard.
 		if GameConfig.LANDFILL_RECT.has_point(pos):
 			continue
 		house_i += 1
@@ -2645,163 +2646,276 @@ func _build_suburb_dressing() -> void:
 		var forward := Vector3(0, 0, -1).rotated(Vector3.UP, yaw)
 		var right := Vector3(1, 0, 0).rotated(Vector3.UP, yaw)
 		var wp := GameConfig.tile_to_world(Vector2(pos))
-		# Driveway and mailbox in front.
-		_add_prop(root, ObjectMesh.build_driveway(), wp + forward * 1.35 + right * 0.55, yaw)
-		_add_prop(root, ObjectMesh.build_mailbox(), wp + forward * 1.15 - right * 0.85, yaw)
-		if rng.randf() < 0.55:
-			_add_prop(root, ObjectMesh.build_hedge(), wp + right * 1.15 + forward * 0.2, yaw)
-		if rng.randf() < 0.4:
+		# Concrete driveway running from the front door to the street edge.
+		var drive_len := 1.85
+		_add_prop(root, ObjectMesh.build_driveway(drive_len), wp + forward * (0.55 + drive_len * 0.5), yaw)
+		_add_prop(root, ObjectMesh.build_mailbox(), wp + forward * 1.05 - right * 0.7, yaw)
+		if rng.randf() < 0.6:
+			_add_prop(root, ObjectMesh.build_hedge(), wp + right * 1.15 + forward * 0.15, yaw)
+		if rng.randf() < 0.45:
 			_add_prop(root, ObjectMesh.build_fence_panel(house_i % 2 == 0), wp - forward * 1.15 + right * 0.2, yaw + PI * 0.5)
-		if rng.randf() < 0.35:
-			_add_prop(root, ObjectMesh.build_picnic(), wp - forward * 1.2 - right * 1.1, yaw)
-		elif rng.randf() < 0.45:
-			_add_prop(root, ObjectMesh.build_bbq_prop(), wp - forward * 1.15 - right * 0.9, yaw)
-		if house_i % 3 == 0:
-			_add_prop(root, ObjectMesh.build_yard_lamp(), wp + forward * 0.9 + right * 1.35, yaw)
-		# Driveway car — almost every house.
-		if rng.randf() < 0.92:
-			var dpos := wp + forward * 1.5 + right * 0.55
-			_queue_parked_car(batches, used, dpos, yaw + PI, int(pos.x) * 131 + int(pos.y) * 17)
-		# Second car at the curb in front of most houses.
-		if rng.randf() < 0.72:
-			var cpos := wp + forward * 2.35 + right * (-0.15 if (house_i % 2 == 0) else 0.7)
-			_queue_parked_car(batches, used, cpos, yaw + (0.0 if house_i % 2 == 0 else PI), int(pos.x) * 59 + int(pos.y) * 97 + 3)
-
-	_queue_street_curb_cars(batches, used, suburbs)
-	_flush_parked_cars(root, batches)
+		if rng.randf() < 0.32:
+			_add_prop(root, ObjectMesh.build_picnic(), wp - forward * 1.15 - right * 1.05, yaw)
+		elif rng.randf() < 0.4:
+			_add_prop(root, ObjectMesh.build_bbq_prop(), wp - forward * 1.1 - right * 0.9, yaw)
+		if house_i % 4 == 0:
+			_add_prop(root, ObjectMesh.build_yard_lamp(), wp + forward * 0.85 + right * 1.25, yaw)
+	_build_density_dressing()
 
 
-func _queue_parked_car(batches: Dictionary, used: Dictionary, world_pos: Vector3, yaw: float, seed: int) -> void:
-	var key := "%d,%d" % [int(round(world_pos.x * 2.0)), int(round(world_pos.z * 2.0))]
-	if used.has(key):
-		return
-	used[key] = true
-	var style := ObjectMesh.parked_car_style(seed)
-	var color: Color = ObjectMesh.parked_car_color(seed)
-	if not batches.has(style):
-		batches[style] = {"body_xf": [], "cabin_xf": [], "body_col": [], "cabin_col": []}
-	var basis := Basis(Vector3.UP, yaw)
-	var body_off: Vector3 = ObjectMesh.parked_car_body_offset(style)
-	var cabin_off: Vector3 = ObjectMesh.parked_car_cabin_offset(style)
-	var origin := Vector3(world_pos.x, 0, world_pos.z)
-	batches[style]["body_xf"].append(Transform3D(basis, origin + basis * body_off))
-	batches[style]["cabin_xf"].append(Transform3D(basis, origin + basis * cabin_off))
-	batches[style]["body_col"].append(color)
-	batches[style]["cabin_col"].append(Color(color.r * 0.35 + 0.15, color.g * 0.35 + 0.22, color.b * 0.35 + 0.28))
-
-
-func _queue_street_curb_cars(batches: Dictionary, used: Dictionary, suburbs: Dictionary) -> void:
-	# Park a dense line of cars along both shoulders of suburban streets
-	# (not interstates / the river bridge). Skips house tiles and asphalt.
+func _build_density_dressing() -> void:
+	# Lightweight MultiMesh scenery so empty green stretches read as a lived-in
+	# city without adding world_objects rows. Decorative only — not blocked
+	# and not shapeshiftable (real trees stay on MemphisLayout.tree_tiles()).
+	var root := get_node_or_null("DensityDressing") as Node3D
+	if root:
+		root.queue_free()
+	root = Node3D.new()
+	root.name = "DensityDressing"
+	add_child(root)
 	var house_at: Dictionary = {}
-	for pos in MemphisLayout.house_tiles():
-		house_at[Vector2i(pos)] = true
-	var car_i := 0
+	for h in MemphisLayout.house_tiles():
+		house_at[h] = true
+	var tree_at: Dictionary = {}
+	for tr in MemphisLayout.tree_tiles():
+		tree_at[tr] = true
+	var dec_xf: Array = []
+	var evg_xf: Array = []
+	var mag_xf: Array = []
+	var bush_xf: Array = []
+	var light_xf: Array = []
+	var hydrant_xf: Array = []
+	var bench_xf: Array = []
+	var used: Dictionary = {}
+	# Roadside tree lines, streetlights, and hydrants along every street.
 	for road in MemphisLayout.ROADS:
-		if str(road.get("kind", "")) != "street":
+		if str(road.get("kind", "")) == "bridge":
 			continue
 		var rect: Rect2i = road["rect"]
 		var horizontal := rect.size.x >= rect.size.y
+		var is_interstate := str(road.get("kind", "")) == "interstate"
 		if horizontal:
 			var y0 := rect.position.y
 			var y1 := rect.position.y + rect.size.y - 1
 			for x in range(rect.position.x, rect.position.x + rect.size.x):
-				if (x + rect.position.y) % 2 != 0:
-					continue
 				for side_y in [y0 - 1, y1 + 1]:
 					var t := Vector2i(x, side_y)
-					if not _suburb_curb_ok(t, suburbs, house_at):
+					if not _density_tile_ok(t, house_at, tree_at, used):
 						continue
-					var wp := GameConfig.tile_to_world(Vector2(t))
-					# Nudge slightly off the lot center so two sides don't look grid-locked.
-					var stagger := 0.2 if (x % 4 < 2) else -0.15
-					wp.z += stagger
-					var yaw := (PI * 0.5) if (side_y < y0) else (-PI * 0.5)
-					if (x + side_y) % 4 == 0:
-						yaw += PI
-					_queue_parked_car(batches, used, wp, yaw, x * 131 + side_y * 17 + 9)
-					car_i += 1
+					var hsh := absi(x * 131 + side_y * 17 + 9)
+					if (not is_interstate) and (x % 6 == 2):
+						var wp := GameConfig.tile_to_world(Vector2(t))
+						light_xf.append(Transform3D(Basis.IDENTITY, Vector3(wp.x, 0, wp.z)))
+						used[t] = true
+					elif (not is_interstate) and (x % 11 == 4) and hsh % 3 == 0:
+						var wp2 := GameConfig.tile_to_world(Vector2(t))
+						hydrant_xf.append(Transform3D(Basis.IDENTITY, Vector3(wp2.x, 0, wp2.z)))
+						used[t] = true
+					elif x % 4 == (0 if side_y < y0 else 2) and hsh % 5 != 0:
+						_queue_density_tree(t, hsh, dec_xf, evg_xf, mag_xf, used)
 		else:
 			var x0 := rect.position.x
 			var x1 := rect.position.x + rect.size.x - 1
 			for y in range(rect.position.y, rect.position.y + rect.size.y):
-				if (y + rect.position.x) % 2 != 0:
-					continue
 				for side_x in [x0 - 1, x1 + 1]:
 					var t := Vector2i(side_x, y)
-					if not _suburb_curb_ok(t, suburbs, house_at):
+					if not _density_tile_ok(t, house_at, tree_at, used):
 						continue
-					var wp := GameConfig.tile_to_world(Vector2(t))
-					var stagger := 0.2 if (y % 4 < 2) else -0.15
-					wp.x += stagger
-					var yaw := 0.0 if (side_x < x0) else PI
-					if (y + side_x) % 4 == 0:
-						yaw += PI
-					_queue_parked_car(batches, used, wp, yaw, side_x * 59 + y * 97 + 21)
-					car_i += 1
+					var hsh := absi(side_x * 59 + y * 97 + 21)
+					if (not is_interstate) and (y % 6 == 2):
+						var wp := GameConfig.tile_to_world(Vector2(t))
+						light_xf.append(Transform3D(Basis.IDENTITY, Vector3(wp.x, 0, wp.z)))
+						used[t] = true
+					elif (not is_interstate) and (y % 11 == 4) and hsh % 3 == 0:
+						var wp2 := GameConfig.tile_to_world(Vector2(t))
+						hydrant_xf.append(Transform3D(Basis.IDENTITY, Vector3(wp2.x, 0, wp2.z)))
+						used[t] = true
+					elif y % 4 == (0 if side_x < x0 else 2) and hsh % 5 != 0:
+						_queue_density_tree(t, hsh, dec_xf, evg_xf, mag_xf, used)
+	# Fill empty grass interiors on a coarse deterministic grid.
+	for y in range(2, GameConfig.MAP_H - 2, 3):
+		for x in range(16, GameConfig.MAP_W - 2, 3):
+			var t := Vector2i(x, y)
+			var hsh := absi(x * 73856093 + y * 19349663)
+			if hsh % 4 != 0:
+				continue
+			if not _density_tile_ok(t, house_at, tree_at, used):
+				continue
+			# Keep a slightly looser fill so parks don't become a forest wall.
+			if hsh % 7 == 0:
+				bush_xf.append(Transform3D(Basis(Vector3.UP, float(hsh % 12) * 0.5), GameConfig.tile_to_world(Vector2(t))))
+				used[t] = true
+			else:
+				_queue_density_tree(t, hsh, dec_xf, evg_xf, mag_xf, used)
+	# Yard bushes next to street-snapped houses.
+	for h in MemphisLayout.house_tiles():
+		if not MemphisLayout.is_house_snap_region(MemphisLayout.region_name(Vector2(h))):
+			continue
+		var side := Vector2i(-MemphisLayout.house_face_dir(h).y, MemphisLayout.house_face_dir(h).x)
+		var t := h + side * 2
+		if not _density_tile_ok(t, house_at, tree_at, used):
+			continue
+		var wp := GameConfig.tile_to_world(Vector2(t))
+		bush_xf.append(Transform3D(Basis.IDENTITY, Vector3(wp.x, 0, wp.z)))
+		used[t] = true
+	# Park benches — these footprints are landmark-clear so skip that check.
+	for park in [MemphisLayout.TOM_LEE_RECT, MemphisLayout.SHELBY_RECT, Rect2i(54, 20, 8, 8)]:
+		for i in 4:
+			var t := Vector2i(
+				park.position.x + 1 + (i * 3 + 1) % maxi(1, park.size.x - 2),
+				park.position.y + 1 + (i * 2 + 1) % maxi(1, park.size.y - 2)
+			)
+			if t.x < 1 or t.y < 1 or used.has(t) or house_at.has(t) or tree_at.has(t):
+				continue
+			if MemphisLayout.is_water(t) or MemphisLayout.is_road(t):
+				continue
+			var wp := GameConfig.tile_to_world(Vector2(t))
+			bench_xf.append(Transform3D(Basis(Vector3.UP, float(i) * 0.7), Vector3(wp.x, 0, wp.z)))
+			used[t] = true
+	# A couple of neighborhood signs at suburb entries.
+	for sign_tile in [Vector2i(102, 36), Vector2i(74, 6), Vector2i(102, 72), Vector2i(72, 44)]:
+		if _density_tile_ok(sign_tile, house_at, tree_at, used):
+			_add_prop(root, ObjectMesh.build_neighborhood_sign(), GameConfig.tile_to_world(Vector2(sign_tile)), 0.0)
+			used[sign_tile] = true
+	# Flush MultiMesh batches.
+	var trunk_mesh := CylinderMesh.new()
+	trunk_mesh.top_radius = 0.07
+	trunk_mesh.bottom_radius = 0.1
+	trunk_mesh.height = 0.7
+	var crown_mesh := SphereMesh.new()
+	crown_mesh.radius = 0.48
+	crown_mesh.height = 0.85
+	var evg_mesh := CylinderMesh.new()
+	evg_mesh.top_radius = 0.02
+	evg_mesh.bottom_radius = 0.38
+	evg_mesh.height = 1.15
+	var mag_mesh := SphereMesh.new()
+	mag_mesh.radius = 0.5
+	mag_mesh.height = 0.8
+	var bush_mesh := SphereMesh.new()
+	bush_mesh.radius = 0.28
+	bush_mesh.height = 0.4
+	var trunk_mat := _mat_lit(Color(0.36, 0.25, 0.15), 0.9)
+	var dec_mat := _mat_lit(Color(0.18, 0.48, 0.22), 0.85)
+	var evg_mat := _mat_lit(Color(0.10, 0.32, 0.18), 0.85)
+	var mag_mat := _mat_lit(Color(0.82, 0.52, 0.70), 0.8)
+	var bush_mat := _mat_lit(Color(0.16, 0.40, 0.20), 0.9)
+	# Tree batches: trunk under deciduous + magnolia crowns.
+	var trunk_xf: Array = []
+	trunk_xf.append_array(dec_xf)
+	trunk_xf.append_array(mag_xf)
+	# Lift crowns.
+	var dec_crown: Array = []
+	for xf in dec_xf:
+		var c: Transform3D = xf
+		c.origin.y += 0.85
+		dec_crown.append(c)
+	var mag_crown: Array = []
+	for xf in mag_xf:
+		var c: Transform3D = xf
+		c.origin.y += 0.8
+		mag_crown.append(c)
+	var evg_lift: Array = []
+	for xf in evg_xf:
+		var c: Transform3D = xf
+		c.origin.y += 0.55
+		evg_lift.append(c)
+	root.add_child(_make_static_multimesh("DensityTrunks", trunk_mesh, trunk_mat, trunk_xf))
+	root.add_child(_make_static_multimesh("DensityDeciduous", crown_mesh, dec_mat, dec_crown))
+	root.add_child(_make_static_multimesh("DensityEvergreen", evg_mesh, evg_mat, evg_lift))
+	root.add_child(_make_static_multimesh("DensityMagnolia", mag_mesh, mag_mat, mag_crown))
+	root.add_child(_make_static_multimesh("DensityBushes", bush_mesh, bush_mat, bush_xf))
+	# Streetlights / hydrants / benches stay as instanced meshes but in batches of simple boxes.
+	var pole := CylinderMesh.new()
+	pole.top_radius = 0.03
+	pole.bottom_radius = 0.04
+	pole.height = 1.5
+	var pole_mat := _mat_lit(Color(0.18, 0.18, 0.2), 0.55)
+	var pole_xf: Array = []
+	for xf in light_xf:
+		var p2: Transform3D = xf
+		p2.origin.y += 0.75
+		pole_xf.append(p2)
+	root.add_child(_make_static_multimesh("DensityLights", pole, pole_mat, pole_xf))
+	var lamp := BoxMesh.new()
+	lamp.size = Vector3(0.14, 0.06, 0.16)
+	var lamp_mat := _mat_lit(Color(0.95, 0.9, 0.7), 0.3)
+	lamp_mat.emission_enabled = true
+	lamp_mat.emission = Color(1.0, 0.92, 0.7)
+	lamp_mat.emission_energy_multiplier = 0.55
+	var lamp_xf: Array = []
+	for xf in light_xf:
+		var p2: Transform3D = xf
+		p2.origin.y += 1.48
+		lamp_xf.append(p2)
+	root.add_child(_make_static_multimesh("DensityLamps", lamp, lamp_mat, lamp_xf))
+	var hyd := CylinderMesh.new()
+	hyd.top_radius = 0.07
+	hyd.bottom_radius = 0.08
+	hyd.height = 0.28
+	var hyd_xf: Array = []
+	for xf in hydrant_xf:
+		var p2: Transform3D = xf
+		p2.origin.y += 0.16
+		hyd_xf.append(p2)
+	root.add_child(_make_static_multimesh("DensityHydrants", hyd, _mat_lit(Color(0.75, 0.12, 0.1), 0.55), hyd_xf))
+	var bench := BoxMesh.new()
+	bench.size = Vector3(0.85, 0.08, 0.28)
+	var bench_lift: Array = []
+	for xf in bench_xf:
+		var p2: Transform3D = xf
+		p2.origin.y += 0.28
+		bench_lift.append(p2)
+	root.add_child(_make_static_multimesh("DensityBenches", bench, _mat_lit(Color(0.42, 0.28, 0.14), 0.8), bench_lift))
+	print("[world] density dressing trees=%d evg=%d mag=%d bushes=%d lights=%d hydrants=%d benches=%d" % [
+		dec_xf.size(), evg_xf.size(), mag_xf.size(), bush_xf.size(), light_xf.size(), hydrant_xf.size(), bench_xf.size()
+	])
 
 
-func _suburb_curb_ok(t: Vector2i, suburbs: Dictionary, house_at: Dictionary) -> bool:
-	if t.x < 1 or t.y < 1 or t.x > GameConfig.MAP_W - 2 or t.y > GameConfig.MAP_H - 2:
+func _queue_density_tree(t: Vector2i, hsh: int, dec_xf: Array, evg_xf: Array, mag_xf: Array, used: Dictionary) -> void:
+	var wp := GameConfig.tile_to_world(Vector2(t))
+	var xf := Transform3D(Basis.IDENTITY, Vector3(wp.x, 0, wp.z))
+	var kind := hsh % 10
+	if kind <= 5:
+		dec_xf.append(xf)
+	elif kind <= 8:
+		evg_xf.append(xf)
+	else:
+		mag_xf.append(xf)
+	used[t] = true
+
+
+func _density_tile_ok(t: Vector2i, house_at: Dictionary, tree_at: Dictionary, used: Dictionary) -> bool:
+	if t.x < 16 or t.y < 1 or t.x > GameConfig.MAP_W - 2 or t.y > GameConfig.MAP_H - 2:
 		return false
-	var region := MemphisLayout.region_name(Vector2(t))
-	if not suburbs.has(region):
-		return false
-	if GameConfig.LANDFILL_RECT.has_point(t):
-		return false
-	if house_at.has(t):
+	if used.has(t) or house_at.has(t) or tree_at.has(t):
 		return false
 	if MemphisLayout.is_water(t) or MemphisLayout.is_road(t):
 		return false
+	if GameConfig.LANDFILL_RECT.has_point(t) or MemphisLayout.OLD_WORLD_RECT.has_point(t):
+		return false
 	if MemphisLayout.blocked_tiles().has(t):
 		return false
+	for r in MemphisLayout.landmark_clear_rects():
+		if (r as Rect2i).has_point(t):
+			return false
 	return true
 
 
-func _flush_parked_cars(parent: Node3D, batches: Dictionary) -> void:
-	# One MultiMesh per style × part keeps hundreds of cars to a handful of
-	# draw calls, which matters on mobile gl_compatibility / WebGL2.
-	var body_mat := StandardMaterial3D.new()
-	body_mat.vertex_color_use_as_albedo = true
-	body_mat.albedo_color = Color.WHITE
-	body_mat.roughness = 0.55
-	body_mat.metallic = 0.22
-	var cabin_mat := StandardMaterial3D.new()
-	cabin_mat.vertex_color_use_as_albedo = true
-	cabin_mat.albedo_color = Color.WHITE
-	cabin_mat.roughness = 0.28
-	cabin_mat.metallic = 0.08
-	var total := 0
-	for style in batches.keys():
-		var batch: Dictionary = batches[style]
-		var body_xf: Array = batch["body_xf"]
-		var n := body_xf.size()
-		if n <= 0:
-			continue
-		total += n
-		var body_mesh := BoxMesh.new()
-		body_mesh.size = ObjectMesh.parked_car_body_size(int(style))
-		var cabin_mesh := BoxMesh.new()
-		cabin_mesh.size = ObjectMesh.parked_car_cabin_size(int(style))
-		parent.add_child(_make_car_multimesh("SuburbCarsBody_%d" % int(style), body_mesh, body_mat, body_xf, batch["body_col"]))
-		parent.add_child(_make_car_multimesh("SuburbCarsCabin_%d" % int(style), cabin_mesh, cabin_mat, batch["cabin_xf"], batch["cabin_col"]))
-	print("[world] suburb parked cars: %d (multimesh)" % total)
-
-
-func _make_car_multimesh(node_name: String, mesh: Mesh, mat: Material, xforms: Array, colors: Array) -> MultiMeshInstance3D:
+func _make_static_multimesh(node_name: String, mesh: Mesh, mat: Material, xforms: Array) -> MultiMeshInstance3D:
+	var inst := MultiMeshInstance3D.new()
+	inst.name = node_name
+	if xforms.is_empty():
+		inst.multimesh = MultiMesh.new()
+		return inst
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
 	mm.mesh = mesh
 	mm.instance_count = xforms.size()
 	for i in xforms.size():
 		mm.set_instance_transform(i, xforms[i])
-		mm.set_instance_color(i, colors[i])
-	var inst := MultiMeshInstance3D.new()
-	inst.name = node_name
 	inst.multimesh = mm
 	inst.material_override = mat
-	inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return inst
 
 

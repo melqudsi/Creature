@@ -14,6 +14,7 @@ const MATA_BUS := "mata_bus"
 const BBQ_SMOKER := "bbq_smoker"
 const CHARGER := "dodge_charger_temp_tags"
 const TRUCK := "truck"
+const KAREN := "karen"
 const TREE := "tree"
 const PYRAMID := "pyramid"
 const HOUSE := "house"
@@ -43,6 +44,9 @@ const FORMS := {
 	# and the only other vault hauler (two vaults fit in the bed). Its own kind
 	# ("truck") so the kill matrix can rank it above cars but below the bus.
 	TRUCK: {"display": "Truck", "speed": 3.3, "radius": 0.65, "kind": "truck", "visual": "truck"},
+	# White luxury suburban SUV. Stage 1, suburbs-only spawn, +1 cash carry.
+	# Road speed sits between the Altima (3.0) and the Charger (3.8).
+	KAREN: {"display": "Karen", "speed": 3.4, "radius": 0.6, "kind": "vehicle", "visual": "karen"},
 	TREE: {"display": "Tree", "speed": 0.9, "radius": 0.5, "kind": "tree", "visual": "tree"},
 	# The Pyramid does not move. The Pyramid abducts.
 	PYRAMID: {"display": "The Pyramid", "speed": 0.0, "radius": 2.2, "kind": "building", "visual": "pyramid"},
@@ -66,6 +70,7 @@ const DEATH_PROPANE := "Propane had other plans."
 const DEATH_HOUSE := "You crashed into a house."
 const DEATH_BUS := "MATA said move."
 const DEATH_TRUCK := "A truck totaled you."
+const DEATH_KAREN := "A Karen in an SUV ended you."
 const DEATH_SELF_DETONATE := "You detonated. On purpose. Respect."
 const DEATH_ABDUCTED := "You got abducted. Enjoy the mothership."
 const DEATH_TIGER := "The Memphis Tiger had you for lunch."

@@ -2572,6 +2572,8 @@ func _pending_shapeshift_form() -> String:
 				return FormDefs.CHARGER
 			"truck":
 				return FormDefs.TRUCK
+			"karen":
+				return FormDefs.KAREN
 			_:
 				return FormDefs.ALTIMA
 	return ""
@@ -2893,6 +2895,8 @@ func _carry_more_hint() -> String:
 			return "A Truck hauls more stacks, and a Bus hauls vaults"
 		FormDefs.ALTIMA, FormDefs.CHARGER, FormDefs.BBQ_SMOKER:
 			return "A Truck or Cart can haul more stacks"
+		FormDefs.KAREN:
+			return "A Karen hauls an extra stack, and vaults from Stage 4"
 		FormDefs.TRUCK:
 			return "A MATA Bus can roof-rack up to 4 vaults"
 		_:

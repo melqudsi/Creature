@@ -752,6 +752,9 @@ func pending_buff_stages(player: Node = null) -> Array[int]:
 
 func cash_carry_cap(player: Node = null) -> int:
 	var cap := RunDefs.cash_carry_cap(stage if available else 1)
+	if player != null and is_instance_valid(player) and "form_key" in player:
+		if str(player.form_key) == FormDefs.KAREN:
+			cap += 1
 	if has_buff("deep_pockets", player):
 		cap += 2
 	return cap

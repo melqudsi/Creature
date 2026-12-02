@@ -172,10 +172,7 @@ static func slice8_seed_objects() -> Array:
 		{"key": "propane", "tile": Vector2(45, 12), "free": true},
 		{"key": "propane", "tile": Vector2(42, 31), "free": true},
 		{"key": "propane", "tile": Vector2(63, 49), "free": true},
-		# Dodge Chargers: South Memphis only.
-		{"key": "charger", "tile": Vector2(34, 86), "free": true},
-		{"key": "charger", "tile": Vector2(57, 80), "free": true},
-		{"key": "charger", "tile": Vector2(84, 70), "free": true},
+		# Chargers now seed with the suburban parked-vehicle pass (driveways/curbs).
 		# Magnolia shapeshift targets across the larger map.
 		{"key": "magnolia", "tile": Vector2(22, 14), "free": true},
 		{"key": "magnolia", "tile": Vector2(52, 14), "free": true},
@@ -209,10 +206,7 @@ static func slice9_seed_objects() -> Array:
 	var out: Array = []
 	for entry in money_spawn_regions():
 		out.append({"key": "atm", "tile": random_open_tile_in_rect(entry["rect"] as Rect2i, true)})
-	for region in ["Bartlett", "East Memphis"]:
-		var rect := region_rect(str(region))
-		for _i in 3:
-			out.append({"key": "truck", "tile": random_open_tile_in_rect(rect, true)})
+	# Trucks now seed with the suburban parked-vehicle pass (driveways/curbs).
 	return out
 
 static func region_rect(region: String) -> Rect2i:
@@ -226,35 +220,84 @@ static func region_rect(region: String) -> Rect2i:
 ## spawns. The $1,000,000 retune packs those neighborhoods with parked cars
 ## (decorative MultiMeshes always, plus shapeshiftable seeds on New Run).
 static func is_in_burbs(tile: Vector2) -> bool:
-	var reg := MemphisLayout.region_name(tile)
-	return reg == "Germantown" or reg == "Collierville"
+	return MemphisLayout.is_suburb_region(MemphisLayout.region_name(tile))
 
 
 static func suburb_parked_vehicle_seed_objects() -> Array:
-	# A handful of shapeshiftable parked cars in every suburban region so
-	# cruising the burbs has Become targets. Most of the "packed with cars"
-	# look is client-side MultiMesh dressing (no DB rows).
-	var regions := ["Bartlett", "Cordova", "Germantown", "Collierville", "East Memphis", "South Memphis"]
-	var kinds := ["altima", "charger", "altima", "truck"]
-	var out: Array = []
-	var houses := MemphisLayout.house_tiles()
+	# Real shapeshiftable parked cars on suburban driveways and curbs.
+	# Decorative MultiMesh fake cars were removed so every parked car is drivable.
+	# Totals (plus 2 dump Altimas + 6 Kroger Altimas already in other seeds):
+	#   Altima 34 here -> ~42 citywide, Karen 16 (suburbs only), Charger 14, Truck 14.
+	# Spread evenly across the six suburban districts AND stride through each
+	# district's lots so cars aren't all piled on the first hash-sorted corner.
+	var want := {"karen": 16, "charger": 14, "truck": 14, "altima": 34}
+	var regions := [
+		"Bartlett", "Cordova", "Germantown", "Collierville",
+		"East Memphis", "South Memphis",
+	]
 	var by_region: Dictionary = {}
-	for h in houses:
+	for r in regions:
+		by_region[r] = []
+	for h in MemphisLayout.house_tiles():
 		var region := MemphisLayout.region_name(Vector2(h))
-		if region not in regions:
-			continue
 		if not by_region.has(region):
-			by_region[region] = []
-		by_region[region].append(h)
-	for region in regions:
-		var list: Array = by_region.get(region, [])
-		if list.is_empty():
 			continue
-		for i in 4:
-			var h: Vector2i = list[(i * 3 + 1) % list.size()]
-			var tile := Vector2(h) + Vector2(1 if i % 2 == 0 else -1, 1 if i < 2 else 0)
-			out.append({"key": kinds[i % kinds.size()], "tile": tile, "free": true})
+		var drive := MemphisLayout.house_driveway_tile(h)
+		if drive != h:
+			by_region[region].append(Vector2(drive))
+	for r in regions:
+		var slots: Array = by_region[r]
+		slots.sort_custom(func(a, b):
+			return (int(a.x) * 131 + int(a.y) * 17) < (int(b.x) * 131 + int(b.y) * 17)
+		)
+		by_region[r] = slots
+	var out: Array = []
+	var used: Dictionary = {}
+	for kind in want.keys():
+		var need := int(want[kind])
+		var per := int(ceili(float(need) / float(regions.size())))
+		var placed := 0
+		# Offset the starting index per kind so Karens/Chargers/Trucks/Altimas
+		# don't all land on the same driveways.
+		var kind_off := absi(kind.hash()) % 7
+		for r in regions:
+			if placed >= need:
+				break
+			var slots: Array = by_region[r]
+			if slots.is_empty():
+				continue
+			var region_need := mini(per, need - placed)
+			var stride := maxi(1, int(slots.size() / region_need))
+			var region_placed := 0
+			var i := kind_off % slots.size()
+			var attempts := 0
+			while region_placed < region_need and placed < need and attempts < slots.size():
+				var tile: Vector2 = slots[i]
+				var key := "%d,%d" % [int(tile.x), int(tile.y)]
+				if not used.has(key):
+					used[key] = true
+					out.append({"key": kind, "tile": tile, "free": true})
+					placed += 1
+					region_placed += 1
+				i = (i + stride) % slots.size()
+				attempts += 1
+		# Remainder: any leftover quota can come from any suburb driveway still free.
+		if placed < need:
+			for r in regions:
+				if placed >= need:
+					break
+				for tile in by_region[r]:
+					if placed >= need:
+						break
+					var key := "%d,%d" % [int(tile.x), int(tile.y)]
+					if used.has(key):
+						continue
+					used[key] = true
+					out.append({"key": kind, "tile": tile, "free": true})
+					placed += 1
 	return out
+
+
 
 # ---------------------------------------------------------------------------
 # Destroyed-prop reseeding (July 6 balance pass): a destroyed prop (exploded
@@ -269,7 +312,7 @@ const PROP_RESEED_DELAY_SEC := 30.0
 const ATM_RESEED_DELAY_SEC := 240.0
 ## Hard caps on idle, uncarried, unstored money. Top-up may never push past
 ## these; heists / combines / smokers may temporarily exceed them.
-const MONEY_STACK_WORLD_CAP := 90
+const MONEY_STACK_WORLD_CAP := 180
 const MONEY_BAG_WORLD_CAP := 0  # bags removed; leftover rows are treated as cash
 const MONEY_VAULT_WORLD_CAP := 22
 
@@ -291,13 +334,18 @@ static func reseed_tile_for_type(type_key: String, current_tile: Vector2) -> Vec
 				var h: Vector2i = houses.pick_random()
 				return safe_drop_tile(Vector2(h) + Vector2(1, 0))
 			return random_open_tile()
-		"charger":
-			return random_open_tile_in_rect(region_rect("South Memphis"))
-		"truck":
-			var treg: Variant = ["Bartlett", "East Memphis"].pick_random()
-			return random_open_tile_in_rect(region_rect(str(treg)), true)
-		"altima":
-			return random_open_tile_no_burbs()
+		"charger", "truck", "altima":
+			var vreg: Variant = [
+				"Bartlett", "Cordova", "Germantown", "Collierville",
+				"East Memphis", "South Memphis", "Midtown",
+			].pick_random()
+			return random_open_tile_in_rect(region_rect(str(vreg)), true)
+		"karen":
+			var kreg: Variant = [
+				"Bartlett", "Cordova", "Germantown", "Collierville",
+				"East Memphis", "South Memphis",
+			].pick_random()
+			return random_open_tile_in_rect(region_rect(str(kreg)), true)
 		"atm":
 			return random_open_tile_in_rect(
 				region_rect(MemphisLayout.region_name(current_tile)), true)
@@ -316,7 +364,7 @@ static func money_seed_objects() -> Array:
 	var out: Array = []
 	for entry in money_spawn_regions():
 		var rect: Rect2i = entry["rect"]
-		for _i in 6:
+		for _i in 15:
 			out.append({"key": "money_stack", "tile": random_open_tile_in_rect(rect)})
 	return out
 

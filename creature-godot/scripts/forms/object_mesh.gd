@@ -37,6 +37,8 @@ static func build(visual: String, tint: Color = Color(0.6, 0.6, 0.6), seed: int 
 			return _build_charger()
 		"truck":
 			return _build_truck()
+		"karen":
+			return _build_karen()
 		"atm":
 			return _build_atm()
 		"money_stack":
@@ -480,11 +482,75 @@ static func build_picnic() -> Node3D:
 	return root
 
 
-static func build_driveway() -> Node3D:
+static func build_driveway(length: float = 1.85) -> Node3D:
 	var root := Node3D.new()
 	var slab := BoxMesh.new()
-	slab.size = Vector3(0.85, 0.03, 1.15)
-	root.add_child(_mesh_node(slab, _mat(Color(0.42, 0.42, 0.4), 0.95), Vector3(0, 0.015, 0)))
+	slab.size = Vector3(0.95, 0.03, length)
+	root.add_child(_mesh_node(slab, _mat(Color(0.40, 0.40, 0.38), 0.95), Vector3(0, 0.015, 0)))
+	return root
+
+## Tall cobra-head streetlight for roadside MultiMesh dressing.
+static func build_streetlight() -> Node3D:
+	var root := Node3D.new()
+	var pole := CylinderMesh.new()
+	pole.top_radius = 0.035
+	pole.bottom_radius = 0.045
+	pole.height = 1.55
+	root.add_child(_mesh_node(pole, _mat(Color(0.18, 0.18, 0.2), 0.55, 0.3), Vector3(0, 0.775, 0)))
+	var arm := BoxMesh.new()
+	arm.size = Vector3(0.05, 0.04, 0.35)
+	root.add_child(_mesh_node(arm, _mat(Color(0.18, 0.18, 0.2), 0.55, 0.3), Vector3(0, 1.52, 0.12)))
+	var lamp := BoxMesh.new()
+	lamp.size = Vector3(0.14, 0.06, 0.18)
+	var lamp_mat := _mat(Color(0.95, 0.9, 0.7), 0.25)
+	lamp_mat.emission_enabled = true
+	lamp_mat.emission = Color(1.0, 0.92, 0.7)
+	lamp_mat.emission_energy_multiplier = 0.7
+	root.add_child(_mesh_node(lamp, lamp_mat, Vector3(0, 1.48, 0.28)))
+	return root
+
+static func build_hydrant() -> Node3D:
+	var root := Node3D.new()
+	var red := _mat(Color(0.75, 0.12, 0.1), 0.55, 0.15)
+	var body := CylinderMesh.new()
+	body.top_radius = 0.07
+	body.bottom_radius = 0.08
+	body.height = 0.28
+	root.add_child(_mesh_node(body, red, Vector3(0, 0.16, 0)))
+	var cap := CylinderMesh.new()
+	cap.top_radius = 0.05
+	cap.bottom_radius = 0.06
+	cap.height = 0.07
+	root.add_child(_mesh_node(cap, red, Vector3(0, 0.33, 0)))
+	var nozzle := BoxMesh.new()
+	nozzle.size = Vector3(0.16, 0.05, 0.05)
+	root.add_child(_mesh_node(nozzle, _mat(Color(0.75, 0.7, 0.2), 0.4, 0.4), Vector3(0, 0.22, 0)))
+	return root
+
+static func build_bench() -> Node3D:
+	var root := Node3D.new()
+	var wood := _mat(Color(0.42, 0.28, 0.14), 0.8)
+	var seat := BoxMesh.new()
+	seat.size = Vector3(0.85, 0.05, 0.28)
+	root.add_child(_mesh_node(seat, wood, Vector3(0, 0.28, 0)))
+	var back := BoxMesh.new()
+	back.size = Vector3(0.85, 0.28, 0.05)
+	root.add_child(_mesh_node(back, wood, Vector3(0, 0.42, -0.12)))
+	var iron := _mat(Color(0.15, 0.15, 0.16), 0.6, 0.2)
+	for x in [-0.34, 0.34]:
+		var leg := BoxMesh.new()
+		leg.size = Vector3(0.05, 0.26, 0.26)
+		root.add_child(_mesh_node(leg, iron, Vector3(x, 0.13, 0)))
+	return root
+
+static func build_neighborhood_sign() -> Node3D:
+	var root := Node3D.new()
+	var post := BoxMesh.new()
+	post.size = Vector3(0.07, 0.7, 0.07)
+	root.add_child(_mesh_node(post, _mat(Color(0.28, 0.2, 0.12), 0.8), Vector3(0, 0.35, 0)))
+	var board := BoxMesh.new()
+	board.size = Vector3(0.7, 0.32, 0.05)
+	root.add_child(_mesh_node(board, _mat(Color(0.15, 0.28, 0.18), 0.7), Vector3(0, 0.72, 0)))
 	return root
 
 
@@ -1052,6 +1118,74 @@ static func _build_truck() -> Node3D:
 
 ## ATM kiosk: freestanding cash machine. Not shapeshiftable — ram it with any
 ## vehicle and it bursts open (3 money bags), then reseeds the next day.
+static func _build_karen() -> Node3D:
+	# Boxy white luxury suburban SUV — unmistakable next to the rusty Altima
+	# or the dark Charger: tall cabin, roof rails, chrome grille, chunky wheels.
+	var root := Node3D.new()
+	var white := _mat(Color(0.93, 0.93, 0.94), 0.28, 0.35)
+	var glass := _mat(Color(0.05, 0.07, 0.09, 0.92), 0.12, 0.55)
+	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var chrome := _mat(Color(0.72, 0.74, 0.76), 0.25, 0.8)
+	var black := _mat(Color(0.08, 0.08, 0.09), 0.45, 0.2)
+	# Tall boxy body.
+	var body := BoxMesh.new()
+	body.size = Vector3(0.82, 0.42, 1.32)
+	root.add_child(_mesh_node(body, white, Vector3(0, 0.42, 0)))
+	# Dark tinted glass cabin, slightly inset.
+	var cabin := BoxMesh.new()
+	cabin.size = Vector3(0.72, 0.32, 0.72)
+	root.add_child(_mesh_node(cabin, glass, Vector3(0, 0.76, -0.06)))
+	# Tinted rear window.
+	var rear_win := BoxMesh.new()
+	rear_win.size = Vector3(0.66, 0.22, 0.05)
+	root.add_child(_mesh_node(rear_win, glass, Vector3(0, 0.74, -0.44)))
+	# Windshield rake.
+	var windshield := BoxMesh.new()
+	windshield.size = Vector3(0.68, 0.22, 0.06)
+	var ws := _mesh_node(windshield, glass, Vector3(0, 0.74, 0.32))
+	ws.rotation.x = 0.35
+	root.add_child(ws)
+	# Silver roof rails / rack.
+	for x in [-0.28, 0.28]:
+		var rail := BoxMesh.new()
+		rail.size = Vector3(0.04, 0.04, 0.7)
+		root.add_child(_mesh_node(rail, chrome, Vector3(x, 0.96, -0.04)))
+	for z in [-0.22, 0.14]:
+		var bar := BoxMesh.new()
+		bar.size = Vector3(0.58, 0.025, 0.03)
+		root.add_child(_mesh_node(bar, chrome, Vector3(0, 0.99, z)))
+	# Front grille + chrome bumper.
+	var grille := BoxMesh.new()
+	grille.size = Vector3(0.42, 0.16, 0.05)
+	root.add_child(_mesh_node(grille, black, Vector3(0, 0.36, 0.66)))
+	var bumper := BoxMesh.new()
+	bumper.size = Vector3(0.84, 0.1, 0.1)
+	root.add_child(_mesh_node(bumper, chrome, Vector3(0, 0.2, 0.66)))
+	var rear_bump := BoxMesh.new()
+	rear_bump.size = Vector3(0.84, 0.1, 0.08)
+	root.add_child(_mesh_node(rear_bump, chrome, Vector3(0, 0.2, -0.66)))
+	# Chunky wheels.
+	var wheel_mat := _mat(Color(0.07, 0.07, 0.08), 0.85)
+	for wx in [-0.42, 0.42]:
+		for wz in [-0.42, 0.42]:
+			var wheel := CylinderMesh.new()
+			wheel.top_radius = 0.17
+			wheel.bottom_radius = 0.17
+			wheel.height = 0.13
+			var w := _mesh_node(wheel, wheel_mat, Vector3(wx, 0.17, wz))
+			w.rotation_degrees = Vector3(0, 0, 90)
+			root.add_child(w)
+			var hub := CylinderMesh.new()
+			hub.top_radius = 0.07
+			hub.bottom_radius = 0.07
+			hub.height = 0.14
+			var h := _mesh_node(hub, chrome, Vector3(wx, 0.17, wz))
+			h.rotation_degrees = Vector3(0, 0, 90)
+			root.add_child(h)
+	_add_vehicle_lights(root, 0.68, -0.68, 0.36, 0.3)
+	return root
+
+
 static func _build_atm() -> Node3D:
 	var root := Node3D.new()
 	var shell := _mat(Color(0.16, 0.32, 0.5), 0.45, 0.3)
