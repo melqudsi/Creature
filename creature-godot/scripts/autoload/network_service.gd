@@ -672,16 +672,30 @@ func _poll_announcements() -> void:
 				_log("announcements table not found — run supabase/migration-announcements.sql to enable broadcasts.")
 		return
 	if typeof(resp.data) != TYPE_ARRAY or (resp.data as Array).is_empty():
+		_clear_current_announcement()
 		return
 	var row: Variant = (resp.data as Array)[0]
 	if typeof(row) != TYPE_DICTIONARY:
+		_clear_current_announcement()
 		return
-	var id := str(row.get("id", ""))
-	var msg := str(row.get("message", ""))
-	if id.is_empty() or msg.is_empty() or id == _last_announcement_id:
+	var id := str(row.get("id", "")).strip_edges()
+	var msg := str(row.get("message", "")).strip_edges()
+	# Empty / whitespace-only messages are not announcements — hide any stale
+	# popup/megaphone and wait until a real message is posted again.
+	if id.is_empty() or msg.is_empty():
+		_clear_current_announcement()
+		return
+	if id == _last_announcement_id:
 		return
 	_last_announcement_id = id
 	announcement_received.emit(id, msg)
+
+
+func _clear_current_announcement() -> void:
+	if _last_announcement_id.is_empty():
+		return
+	_last_announcement_id = ""
+	announcement_received.emit("", "")
 
 ## Admin broadcast (also reachable via REST for dev tooling — see README).
 func create_announcement(message: String) -> bool:

@@ -17,7 +17,7 @@ extends Control
 @onready var move_hint: Label = $MoveHint
 @onready var top_bar: Panel = $TopBar
 
-const HELP_TEXT := "You crash-landed in Memphis. Welcome to Earth.\n\nMove: tap or click the ground. Pinch or scroll to zoom.\nThe Dump (where you spawn) has cash on the ground — pick it up.\nHaul money to the glowing Pyramid pad downtown and deposit it to power the Beacon.\nWhen you're carrying loot, a glowing arrow on the edge of the screen points to the Pyramid.\nPyramid Autopilot (auto-walk to the pad) unlocks at Stage 3 — Heavy Haul.\n\nStages 1–5 unlock new forms (cars, smoker, truck, bus, The Pyramid).\nVaults are heavy — only a Truck or MATA Bus can lift them.\nClaim a house as a safe respawn. Park a smoker by houses to cook BBQ.\nRam an ATM with a car for a burst of bags. Become things by standing close and holding Become.\n\nGood luck, have fun, and don't die funny."
+const HELP_TEXT := "You crash-landed in Memphis. Welcome to Earth.\n\nMove: tap or click the ground. Pinch or scroll to zoom.\nCash is scattered around Memphis — The Dump (where you spawn) is a good first stop.\nHaul money to the glowing Pyramid pad downtown and deposit it to power the Beacon.\nWhen you're carrying loot, a glowing arrow on the edge of the screen points to the Pyramid.\nPyramid Autopilot (auto-walk to the pad) unlocks at Stage 3 — Heavy Haul.\n\nStages 1–5 unlock new forms (cars, smoker, truck, bus, The Pyramid).\nVaults are heavy — only a Truck or MATA Bus can lift them.\nClaim a house as a safe respawn. Park a smoker by houses to cook BBQ.\nRam an ATM with a car for a burst of bags. Become things by standing close and holding Become.\n\nGood luck, have fun, and don't die funny."
 const HELP_GOLD := Color(1.0, 0.76, 0.16)
 
 var _last_region := ""
@@ -213,17 +213,33 @@ func _center_announcement_panel() -> void:
 	_announce_panel.position = (size - _announce_panel.size) * 0.5
 
 func _on_announcement_received(id: String, message: String) -> void:
-	_latest_announcement = {"id": id, "message": message}
+	var msg := message.strip_edges()
+	if id.strip_edges().is_empty() or msg.is_empty():
+		_hide_announcement_ui()
+		return
+	_latest_announcement = {"id": id, "message": msg}
 	announce_button.visible = true
 	# Auto-pop only when this broadcast hasn't been acknowledged on this device.
 	if NetworkService.seen_announcement_id() != id:
 		_show_announcement()
 
+
+func _hide_announcement_ui() -> void:
+	_latest_announcement = {}
+	if announce_button:
+		announce_button.visible = false
+	if _announce_panel:
+		_announce_panel.visible = false
+
+
 func _show_announcement() -> void:
 	GameState.note_player_input()
-	if _latest_announcement.is_empty():
+	var msg := str(_latest_announcement.get("message", "")).strip_edges()
+	# Never open an empty modal; hide the megaphone when there's nothing to show.
+	if _latest_announcement.is_empty() or msg.is_empty():
+		_hide_announcement_ui()
 		return
-	_announce_label.text = str(_latest_announcement.get("message", ""))
+	_announce_label.text = msg
 	_announce_panel.visible = true
 	_center_announcement_panel()
 

@@ -351,7 +351,7 @@ func current_objective_text(player: Node = null) -> String:
 		return "Haul your cash to the Pyramid drop-off pad"
 	match stage:
 		1:
-			return "Grab cash at The Dump & haul it to the Pyramid"
+			return "Grab cash around Memphis & haul it to the Pyramid"
 		2:
 			return "Park a smoker by houses to cook BBQ, or smash an ATM"
 		3:
