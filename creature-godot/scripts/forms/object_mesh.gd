@@ -58,7 +58,9 @@ static func build(visual: String, tint: Color = Color(0.6, 0.6, 0.6), seed: int 
 		"campus":
 			return _build_campus_hall()
 		"tower":
-			return _build_tower()
+			return _build_tower(house_style_from_seed(seed), seed)
+		"shop":
+			return _build_shop(absi(seed) % 3, seed)
 		"pyramid":
 			return _build_pyramid()
 		"bigbox":
@@ -76,11 +78,45 @@ static func build(visual: String, tint: Color = Color(0.6, 0.6, 0.6), seed: int 
 		_:
 			return _build_trash()
 
+static var _mat_cache: Dictionary = {}
+static var _emit_cache: Dictionary = {}
+
+
 static func _mat(color: Color, rough := 0.8, metal := 0.0) -> StandardMaterial3D:
+	# Shared materials (do not mutate the returned instance).
+	var key := "%d,%d,%d,%d|%.2f|%.2f" % [
+		int(round(color.r * 255.0)), int(round(color.g * 255.0)),
+		int(round(color.b * 255.0)), int(round(color.a * 255.0)),
+		rough, metal,
+	]
+	if _mat_cache.has(key):
+		return _mat_cache[key]
+	var m := _scratch_mat(color, rough, metal)
+	_mat_cache[key] = m
+	return m
+
+
+static func _scratch_mat(color: Color, rough := 0.8, metal := 0.0) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = color
 	m.roughness = rough
 	m.metallic = metal
+	return m
+
+
+static func _emit_mat(color: Color, emit: Color, energy: float, rough := 0.35, metal := 0.0) -> StandardMaterial3D:
+	var key := "%d,%d,%d|%d,%d,%d|%.2f|%.2f|%.2f" % [
+		int(round(color.r * 255.0)), int(round(color.g * 255.0)), int(round(color.b * 255.0)),
+		int(round(emit.r * 255.0)), int(round(emit.g * 255.0)), int(round(emit.b * 255.0)),
+		energy, rough, metal,
+	]
+	if _emit_cache.has(key):
+		return _emit_cache[key]
+	var m := _scratch_mat(color, rough, metal)
+	m.emission_enabled = true
+	m.emission = emit
+	m.emission_energy_multiplier = energy
+	_emit_cache[key] = m
 	return m
 
 static func _mesh_node(mesh: Mesh, mat: StandardMaterial3D, pos: Vector3) -> MeshInstance3D:
@@ -91,11 +127,11 @@ static func _mesh_node(mesh: Mesh, mat: StandardMaterial3D, pos: Vector3) -> Mes
 	return mi
 
 static func _add_vehicle_lights(root: Node3D, front_z: float, rear_z: float, y: float, spread_x: float) -> void:
-	var head := _mat(Color(1.0, 0.95, 0.7), 0.2)
+	var head := _scratch_mat(Color(1.0, 0.95, 0.7), 0.2)
 	head.emission_enabled = true
 	head.emission = Color(1.0, 0.95, 0.75)
 	head.emission_energy_multiplier = 1.3
-	var tail := _mat(Color(0.85, 0.08, 0.08), 0.3)
+	var tail := _scratch_mat(Color(0.85, 0.08, 0.08), 0.3)
 	tail.emission_enabled = true
 	tail.emission = Color(0.95, 0.1, 0.08)
 	tail.emission_energy_multiplier = 1.1
@@ -248,11 +284,7 @@ static func _build_building() -> Node3D:
 
 
 static func _house_pane_mat() -> StandardMaterial3D:
-	var pane_mat := _mat(Color(1.0, 0.88, 0.45), 0.35)
-	pane_mat.emission_enabled = true
-	pane_mat.emission = Color(1.0, 0.82, 0.35)
-	pane_mat.emission_energy_multiplier = 0.55
-	return pane_mat
+	return _emit_mat(Color(1.0, 0.88, 0.45), Color(1.0, 0.82, 0.35), 0.55, 0.35)
 
 
 static func _add_window(root: Node3D, pos: Vector3, w: float, h: float, pane_mat: StandardMaterial3D, trim: Color) -> void:
@@ -502,7 +534,7 @@ static func build_streetlight() -> Node3D:
 	root.add_child(_mesh_node(arm, _mat(Color(0.18, 0.18, 0.2), 0.55, 0.3), Vector3(0, 1.52, 0.12)))
 	var lamp := BoxMesh.new()
 	lamp.size = Vector3(0.14, 0.06, 0.18)
-	var lamp_mat := _mat(Color(0.95, 0.9, 0.7), 0.25)
+	var lamp_mat := _scratch_mat(Color(0.95, 0.9, 0.7), 0.25)
 	lamp_mat.emission_enabled = true
 	lamp_mat.emission = Color(1.0, 0.92, 0.7)
 	lamp_mat.emission_energy_multiplier = 0.7
@@ -659,7 +691,7 @@ static func build_yard_lamp() -> Node3D:
 	var bulb := SphereMesh.new()
 	bulb.radius = 0.07
 	bulb.height = 0.14
-	var bm := _mat(Color(1.0, 0.88, 0.5), 0.3)
+	var bm := _scratch_mat(Color(1.0, 0.88, 0.5), 0.3)
 	bm.emission_enabled = true
 	bm.emission = Color(1.0, 0.85, 0.4)
 	bm.emission_energy_multiplier = 1.1
@@ -755,7 +787,7 @@ static func _build_big_house() -> Node3D:
 	var bulb_mesh := SphereMesh.new()
 	bulb_mesh.radius = 0.07
 	bulb_mesh.height = 0.14
-	var bulb_mat := _mat(Color(1.0, 0.85, 0.4), 0.3)
+	var bulb_mat := _scratch_mat(Color(1.0, 0.85, 0.4), 0.3)
 	bulb_mat.emission_enabled = true
 	bulb_mat.emission = Color(1.0, 0.8, 0.35)
 	bulb_mat.emission_energy_multiplier = 1.6
@@ -765,7 +797,7 @@ static func _build_big_house() -> Node3D:
 
 static func big_house_window_material(lit: bool) -> StandardMaterial3D:
 	if lit:
-		var m := _mat(Color(1.0, 0.85, 0.32), 0.35)
+		var m := _scratch_mat(Color(1.0, 0.85, 0.32), 0.35)
 		m.emission_enabled = true
 		m.emission = Color(1.0, 0.74, 0.18)
 		m.emission_energy_multiplier = 1.8
@@ -774,7 +806,7 @@ static func big_house_window_material(lit: bool) -> StandardMaterial3D:
 	return _mat(Color(0.07, 0.09, 0.13), 0.25, 0.3)
 
 static func _beam_material() -> StandardMaterial3D:
-	var m := _mat(Color(1.0, 0.82, 0.28, 0.34), 0.2)
+	var m := _scratch_mat(Color(1.0, 0.82, 0.28, 0.34), 0.2)
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.emission_enabled = true
@@ -826,55 +858,169 @@ static func _build_campus_hall() -> Node3D:
 	root.add_child(_mesh_node(door, _mat(Color(0.12, 0.24, 0.45), 0.5), Vector3(0, 0.2, -0.61)))
 	return root
 
-## Downtown office tower: tall box with window bands, randomized height/shade.
-static func _build_tower() -> Node3D:
+## Four distinct downtown / midtown high-rises. `style` picks the look;
+## `seed` drives height (5-11 stories, mid-rise style capped at 7) so every
+## client agrees. Mesh count stays lean (about 6-8 children) for mobile WebGL2.
+static func _build_tower(style: int = 0, seed: int = 1) -> Node3D:
+	var stories := 5 + absi(seed) % 7
+	if clampi(style, 0, 3) == 2:
+		stories = 5 + absi(seed) % 3
+	match clampi(style, 0, 3):
+		1:
+			return _build_tower_deco(stories)
+		2:
+			return _build_tower_loft(stories)
+		3:
+			return _build_tower_charcoal(stories)
+		_:
+			return _build_tower_glass(stories)
+
+
+static func _tower_body(root: Node3D, size: Vector3, pos: Vector3, mat: StandardMaterial3D) -> void:
+	var box := BoxMesh.new()
+	box.size = size
+	root.add_child(_mesh_node(box, mat, pos))
+
+
+static func _build_tower_glass(stories: int) -> Node3D:
 	var root := Node3D.new()
-	var h := randf_range(2.2, 3.6)
-	var body := BoxMesh.new()
-	body.size = Vector3(1.35, h, 1.15)
-	var shade := Color.from_hsv(randf_range(0.55, 0.62), 0.12, randf_range(0.55, 0.75))
-	root.add_child(_mesh_node(body, _mat(shade, 0.6, 0.1), Vector3(0, h * 0.5, 0)))
-	var band_mat := _mat(Color(0.16, 0.22, 0.3), 0.25, 0.2)
-	var y := 0.5
-	while y < h - 0.3:
-		var band := BoxMesh.new()
-		band.size = Vector3(1.4, 0.12, 1.2)
-		root.add_child(_mesh_node(band, band_mat, Vector3(0, y, 0)))
-		y += 0.55
-	# Rooftop lip + AC unit.
-	var lip := BoxMesh.new()
-	lip.size = Vector3(1.45, 0.08, 1.25)
-	root.add_child(_mesh_node(lip, _mat(Color(0.2, 0.22, 0.26), 0.4, 0.3), Vector3(0, h + 0.02, 0)))
-	var roof := BoxMesh.new()
-	roof.size = Vector3(0.42, 0.22, 0.5)
-	root.add_child(_mesh_node(roof, _mat(Color(0.28, 0.3, 0.34), 0.55, 0.15), Vector3(0.28, h + 0.16, 0.12)))
-	# Cool vertical accent strip + a couple of lit window rows.
-	var accent := _mat(Color(0.55, 0.85, 1.0), 0.3)
-	accent.emission_enabled = true
-	accent.emission = Color(0.45, 0.8, 1.0)
-	accent.emission_energy_multiplier = 0.8
-	var strip := BoxMesh.new()
-	strip.size = Vector3(0.08, h * 0.85, 0.08)
-	root.add_child(_mesh_node(strip, accent, Vector3(0.68, h * 0.5, -0.58)))
-	var win := _mat(Color(0.7, 0.85, 1.0), 0.3)
-	win.emission_enabled = true
-	win.emission = Color(0.85, 0.92, 1.0)
-	win.emission_energy_multiplier = 0.55
-	var wy := 0.7
-	while wy < h - 0.35:
-		for x in [-0.35, 0.35]:
-			var pane := BoxMesh.new()
-			pane.size = Vector3(0.22, 0.2, 0.03)
-			root.add_child(_mesh_node(pane, win, Vector3(x, wy, -0.58)))
-		wy += 0.7
+	var h := float(stories) * 0.38
+	var glass := _mat(Color(0.18, 0.38, 0.48), 0.18, 0.45)
+	var silver := _mat(Color(0.72, 0.76, 0.80), 0.35, 0.7)
+	_tower_body(root, Vector3(1.15, h, 1.05), Vector3(0, h * 0.5, 0), glass)
+	# Slim mullion edges + a couple of warm lit floor bands (not per-window panes).
+	_tower_body(root, Vector3(1.18, h, 0.04), Vector3(0, h * 0.5, -0.53), silver)
+	_tower_body(root, Vector3(0.04, h, 1.08), Vector3(0.58, h * 0.5, 0), silver)
+	var band := _emit_mat(Color(0.95, 0.82, 0.55), Color(1.0, 0.78, 0.4), 0.7, 0.3)
+	for i in range(2, stories, 3):
+		var y := float(i) * 0.38
+		_tower_body(root, Vector3(1.20, 0.08, 1.10), Vector3(0, y, 0), band)
+	# Stepped glass crown.
+	_tower_body(root, Vector3(0.85, 0.28, 0.75), Vector3(0, h + 0.14, 0), glass)
+	_tower_body(root, Vector3(0.45, 0.22, 0.40), Vector3(0, h + 0.36, 0), silver)
 	return root
 
+
+static func _build_tower_deco(stories: int) -> Node3D:
+	var root := Node3D.new()
+	var h := float(stories) * 0.38
+	var stone := _mat(Color(0.86, 0.78, 0.62), 0.7)
+	var gold := _mat(Color(0.78, 0.62, 0.28), 0.35, 0.55)
+	_tower_body(root, Vector3(1.35, h * 0.62, 1.25), Vector3(0, h * 0.31, 0), stone)
+	_tower_body(root, Vector3(1.10, h * 0.28, 1.00), Vector3(0, h * 0.62 + h * 0.14, 0), stone)
+	_tower_body(root, Vector3(0.82, h * 0.18, 0.75), Vector3(0, h * 0.90 + h * 0.05, 0), stone)
+	_tower_body(root, Vector3(1.40, 0.06, 1.30), Vector3(0, h * 0.62, 0), gold)
+	_tower_body(root, Vector3(1.15, 0.05, 1.05), Vector3(0, h * 0.90, 0), gold)
+	# Illuminated lantern crown.
+	var lantern := _emit_mat(Color(0.95, 0.82, 0.40), Color(1.0, 0.85, 0.4), 0.9, 0.3, 0.2)
+	_tower_body(root, Vector3(0.28, 0.42, 0.28), Vector3(0, h + 0.22, 0), lantern)
+	_tower_body(root, Vector3(0.42, 0.06, 0.42), Vector3(0, h + 0.44, 0), gold)
+	return root
+
+
+static func _build_tower_loft(stories: int) -> Node3D:
+	var root := Node3D.new()
+	var h := float(stories) * 0.36
+	var brick := _mat(Color(0.62, 0.28, 0.18), 0.9)
+	var steel := _mat(Color(0.18, 0.18, 0.20), 0.4, 0.55)
+	_tower_body(root, Vector3(1.45, h, 1.20), Vector3(0, h * 0.5, 0), brick)
+	_tower_body(root, Vector3(1.50, 0.08, 1.25), Vector3(0, 0.08, 0), steel)
+	# Dark steel window bands every other floor.
+	for i in range(1, stories, 2):
+		var y := float(i) * 0.36 + 0.1
+		_tower_body(root, Vector3(1.50, 0.14, 1.24), Vector3(0, y, 0), steel)
+	# Rooftop water tower.
+	_tower_body(root, Vector3(1.48, 0.06, 1.22), Vector3(0, h + 0.02, 0), steel)
+	var tank := CylinderMesh.new()
+	tank.top_radius = 0.18
+	tank.bottom_radius = 0.18
+	tank.height = 0.32
+	root.add_child(_mesh_node(tank, _mat(Color(0.45, 0.46, 0.48), 0.45, 0.3), Vector3(-0.25, h + 0.28, 0.1)))
+	_tower_body(root, Vector3(0.36, 0.18, 0.40), Vector3(0.32, h + 0.16, -0.15), steel)
+	return root
+
+
+static func _build_tower_charcoal(stories: int) -> Node3D:
+	var root := Node3D.new()
+	var h := float(stories) * 0.38
+	var slate := _mat(Color(0.16, 0.17, 0.19), 0.45, 0.2)
+	var amber := _emit_mat(Color(0.85, 0.62, 0.28), Color(1.0, 0.7, 0.3), 0.75, 0.3)
+	var gold := _mat(Color(0.72, 0.58, 0.30), 0.35, 0.5)
+	_tower_body(root, Vector3(1.22, h, 1.10), Vector3(0, h * 0.5, 0), slate)
+	for i in range(1, stories, 2):
+		var y := float(i) * 0.38 + 0.08
+		_tower_body(root, Vector3(1.26, 0.10, 1.14), Vector3(0, y, 0), amber)
+	_tower_body(root, Vector3(1.30, 0.10, 1.16), Vector3(0, h + 0.02, 0), gold)
+	_tower_body(root, Vector3(0.70, 0.28, 0.62), Vector3(0, h + 0.22, 0), slate)
+	_tower_body(root, Vector3(0.40, 0.16, 0.36), Vector3(0, h + 0.42, 0), gold)
+	return root
+
+
+## Low-rise Downtown / Midtown storefronts (1-2 stories) so they never hide the camera.
+static func _build_shop(style: int = 0, seed: int = 1) -> Node3D:
+	match clampi(style, 0, 2):
+		1:
+			return _build_shop_cafe(seed)
+		2:
+			return _build_shop_bbq(seed)
+		_:
+			return _build_shop_brick(seed)
+
+
+static func _build_shop_brick(seed: int) -> Node3D:
+	var root := Node3D.new()
+	var brick := _mat(Color(0.62, 0.22, 0.16), 0.9)
+	var cream := _mat(Color(0.93, 0.90, 0.82), 0.8)
+	var awning_cols := [Color(0.15, 0.35, 0.62), Color(0.75, 0.18, 0.16), Color(0.15, 0.45, 0.28), Color(0.82, 0.55, 0.12)]
+	var awning := _mat(awning_cols[absi(seed) % awning_cols.size()], 0.75)
+	_tower_body(root, Vector3(1.55, 1.15, 1.10), Vector3(0, 0.58, 0), brick)
+	_tower_body(root, Vector3(1.62, 0.08, 1.16), Vector3(0, 1.18, 0), cream)
+	# Colorful awning over the sidewalk-facing facade (-Z).
+	_tower_body(root, Vector3(1.40, 0.06, 0.42), Vector3(0, 0.78, -0.72), awning)
+	var pane := _emit_mat(Color(0.85, 0.92, 1.0), Color(0.9, 0.85, 0.55), 0.55, 0.25)
+	_tower_body(root, Vector3(0.50, 0.42, 0.04), Vector3(-0.38, 0.50, -0.56), pane)
+	_tower_body(root, Vector3(0.50, 0.42, 0.04), Vector3(0.38, 0.50, -0.56), pane)
+	_tower_body(root, Vector3(0.28, 0.48, 0.04), Vector3(0.0, 0.36, -0.56), _mat(Color(0.18, 0.10, 0.08), 0.7))
+	return root
+
+
+static func _build_shop_cafe(seed: int) -> Node3D:
+	var root := Node3D.new()
+	var stucco := _mat(Color(0.93, 0.86, 0.72), 0.85)
+	var stripe_a := _mat(Color(0.82, 0.22, 0.20), 0.7)
+	var stripe_b := _mat(Color(0.95, 0.93, 0.88), 0.7)
+	_tower_body(root, Vector3(1.45, 0.95, 1.05), Vector3(0, 0.48, 0), stucco)
+	_tower_body(root, Vector3(1.50, 0.08, 1.10), Vector3(0, 0.98, 0), _mat(Color(0.35, 0.22, 0.14), 0.75))
+	# Striped awning.
+	_tower_body(root, Vector3(1.30, 0.05, 0.38), Vector3(0, 0.72, -0.68), stripe_a)
+	_tower_body(root, Vector3(0.22, 0.05, 0.38), Vector3(-0.45, 0.72, -0.68), stripe_b)
+	_tower_body(root, Vector3(0.22, 0.05, 0.38), Vector3(0.45, 0.72, -0.68), stripe_b)
+	var pane := _emit_mat(Color(0.9, 0.95, 1.0), Color(1.0, 0.9, 0.6), 0.5, 0.25)
+	_tower_body(root, Vector3(0.85, 0.40, 0.04), Vector3(0.18, 0.42, -0.54), pane)
+	_tower_body(root, Vector3(0.26, 0.46, 0.04), Vector3(-0.52, 0.35, -0.54), _mat(Color(0.28, 0.14, 0.10), 0.7))
+	return root
+
+
+static func _build_shop_bbq(seed: int) -> Node3D:
+	var root := Node3D.new()
+	var brick := _mat(Color(0.38, 0.16, 0.12), 0.9)
+	var sign := _emit_mat(Color(0.75, 0.18, 0.12), Color(1.0, 0.35, 0.15), 0.65, 0.5)
+	_tower_body(root, Vector3(1.50, 0.85, 1.15), Vector3(0, 0.43, 0), brick)
+	_tower_body(root, Vector3(1.58, 0.10, 1.22), Vector3(0, 0.90, 0), _mat(Color(0.12, 0.12, 0.12), 0.6, 0.2))
+	_tower_body(root, Vector3(1.10, 0.18, 0.08), Vector3(0, 1.02, -0.58), sign)
+	var pane := _emit_mat(Color(0.9, 0.85, 0.55), Color(1.0, 0.7, 0.3), 0.45, 0.35)
+	_tower_body(root, Vector3(0.55, 0.36, 0.04), Vector3(0.32, 0.42, -0.58), pane)
+	_tower_body(root, Vector3(0.30, 0.50, 0.04), Vector3(-0.40, 0.35, -0.58), _mat(Color(0.15, 0.10, 0.08), 0.7))
+	return root
+
+
+## The Memphis Pyramid: a shiny 4-sided pyramid (cylinder with 4 radial segs).
 ## The Memphis Pyramid: a shiny 4-sided pyramid (cylinder with 4 radial segs).
 ## Wide squat base — the real landmark reads as massive, not needle-tall.
 static func _build_pyramid() -> Node3D:
 	var root := Node3D.new()
 	# Dark stainless body with a glass-like sheen.
-	var steel := _mat(Color(0.42, 0.48, 0.55), 0.18, 0.85)
+	var steel := _scratch_mat(Color(0.42, 0.48, 0.55), 0.18, 0.85)
 	steel.emission_enabled = true
 	steel.emission = Color(0.12, 0.18, 0.22)
 	steel.emission_energy_multiplier = 0.25
@@ -892,7 +1038,7 @@ static func _build_pyramid() -> Node3D:
 	cap.bottom_radius = 0.28
 	cap.height = 0.38
 	cap.radial_segments = 4
-	var gold := _mat(Color(0.95, 0.78, 0.28), 0.22, 0.7)
+	var gold := _scratch_mat(Color(0.95, 0.78, 0.28), 0.22, 0.7)
 	gold.emission_enabled = true
 	gold.emission = Color(1.0, 0.82, 0.3)
 	gold.emission_energy_multiplier = 1.1
@@ -934,7 +1080,7 @@ static func _build_fedex_hub() -> Node3D:
 	var slab := BoxMesh.new()
 	slab.size = Vector3(3.1, 1.15, 1.8)
 	root.add_child(_mesh_node(slab, wall, Vector3(0.5, 0.58, 0)))
-	var orange := _mat(Color(1.0, 0.48, 0.08), 0.45)
+	var orange := _scratch_mat(Color(1.0, 0.48, 0.08), 0.45)
 	orange.emission_enabled = true
 	orange.emission = Color(1.0, 0.45, 0.08)
 	orange.emission_energy_multiplier = 0.55
@@ -962,7 +1108,7 @@ static func _build_fedex_hub() -> Node3D:
 	var nub := SphereMesh.new()
 	nub.radius = 0.1
 	nub.height = 0.2
-	var glint := _mat(Color(0.85, 0.5, 1.0), 0.25)
+	var glint := _scratch_mat(Color(0.85, 0.5, 1.0), 0.25)
 	glint.emission_enabled = true
 	glint.emission = Color(0.8, 0.4, 1.0)
 	glint.emission_energy_multiplier = 1.6
@@ -977,7 +1123,7 @@ static func _build_kroger() -> Node3D:
 	var slab := BoxMesh.new()
 	slab.size = Vector3(3.1, 1.15, 1.7)
 	root.add_child(_mesh_node(slab, wall, Vector3(0.5, 0.58, 0)))
-	var blue := _mat(Color(0.08, 0.28, 0.62), 0.5)
+	var blue := _scratch_mat(Color(0.08, 0.28, 0.62), 0.5)
 	blue.emission_enabled = true
 	blue.emission = Color(0.1, 0.3, 0.7)
 	blue.emission_energy_multiplier = 0.35
@@ -1215,7 +1361,7 @@ static func _build_atm() -> Node3D:
 	# Screen + keypad + cash slot on the front face (+Z).
 	var screen := BoxMesh.new()
 	screen.size = Vector3(0.26, 0.2, 0.03)
-	var screen_mat := _mat(Color(0.15, 0.9, 0.45), 0.25, 0.0)
+	var screen_mat := _scratch_mat(Color(0.15, 0.9, 0.45), 0.25, 0.0)
 	screen_mat.emission_enabled = true
 	screen_mat.emission = Color(0.15, 1.0, 0.45)
 	screen_mat.emission_energy_multiplier = 1.4
@@ -1254,7 +1400,7 @@ static func _build_smoker() -> Node3D:
 	var firebox := BoxMesh.new()
 	firebox.size = Vector3(0.3, 0.3, 0.28)
 	root.add_child(_mesh_node(firebox, steel, Vector3(0, 0.36, 0.52)))
-	var ember_mat := _mat(Color(1.0, 0.35, 0.08), 0.3)
+	var ember_mat := _scratch_mat(Color(1.0, 0.35, 0.08), 0.3)
 	ember_mat.emission_enabled = true
 	ember_mat.emission = Color(1.0, 0.4, 0.08)
 	ember_mat.emission_energy_multiplier = 2.2
@@ -1299,7 +1445,7 @@ static func _build_money_stack(tint: Color = Color(0.45, 0.78, 0.38)) -> Node3D:
 	var col := tint
 	if is_equal_approx(tint.r, 0.6) and is_equal_approx(tint.g, 0.6) and is_equal_approx(tint.b, 0.6):
 		col = Color(0.45, 0.78, 0.38)
-	var mat := _mat(col, 0.55)
+	var mat := _scratch_mat(col, 0.55)
 	mat.emission_enabled = true
 	mat.emission = col
 	mat.emission_energy_multiplier = 0.35
@@ -1313,14 +1459,14 @@ static func _build_money_stack(tint: Color = Color(0.45, 0.78, 0.38)) -> Node3D:
 
 static func _build_cargo_crate() -> Node3D:
 	var root := Node3D.new()
-	var purple := _mat(Color(0.38, 0.14, 0.62), 0.45, 0.1)
+	var purple := _scratch_mat(Color(0.38, 0.14, 0.62), 0.45, 0.1)
 	purple.emission_enabled = true
 	purple.emission = Color(0.3, 0.08, 0.5)
 	purple.emission_energy_multiplier = 0.25
 	var box := BoxMesh.new()
 	box.size = Vector3(0.52, 0.38, 0.4)
 	root.add_child(_mesh_node(box, purple, Vector3(0, 0.22, 0)))
-	var orange := _mat(Color(1.0, 0.5, 0.1), 0.4)
+	var orange := _scratch_mat(Color(1.0, 0.5, 0.1), 0.4)
 	orange.emission_enabled = true
 	orange.emission = Color(1.0, 0.45, 0.08)
 	orange.emission_energy_multiplier = 0.7
@@ -1334,7 +1480,7 @@ static func _build_cargo_crate() -> Node3D:
 	var nub := SphereMesh.new()
 	nub.radius = 0.05
 	nub.height = 0.1
-	var glint_mat := _mat(Color(1.0, 0.7, 0.2), 0.25)
+	var glint_mat := _scratch_mat(Color(1.0, 0.7, 0.2), 0.25)
 	glint_mat.emission_enabled = true
 	glint_mat.emission = Color(1.0, 0.75, 0.25)
 	glint_mat.emission_energy_multiplier = 1.8

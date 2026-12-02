@@ -154,8 +154,19 @@ static func slice6_seed_objects() -> Array:
 	var out: Array = []
 	for site in MemphisLayout.KROGER_SITES:
 		var s := Vector2(site)
-		out.append({"key": "altima", "tile": s + Vector2(-1, 1)})
-		out.append({"key": "altima", "tile": s + Vector2(2, 1)})
+		var candidates: Array[Vector2] = [
+			s + Vector2(4, 2), s + Vector2(3, 2), s + Vector2(5, 2),
+			s + Vector2(4, 1), s + Vector2(3, 1), s + Vector2(-1, 2),
+			s + Vector2(2, 2), s + Vector2(5, 1),
+		]
+		var parked := 0
+		for c in candidates:
+			if parked >= 2:
+				break
+			if not MemphisLayout.vehicle_tile_clear(Vector2i(int(c.x), int(c.y))):
+				continue
+			out.append({"key": "altima", "tile": c, "free": false})
+			parked += 1
 		out.append({"key": "cart", "tile": s + Vector2(0, 2)})
 		out.append({"key": "cart", "tile": s + Vector2(3, 1)})
 	return out
@@ -242,9 +253,16 @@ static func suburb_parked_vehicle_seed_objects() -> Array:
 		var region := MemphisLayout.region_name(Vector2(h))
 		if not by_region.has(region):
 			continue
-		var drive := MemphisLayout.house_driveway_tile(h)
-		if drive != h:
-			by_region[region].append(Vector2(drive))
+		# Prefer the street end of the front-yard driveway; fall back to the curb.
+		# Every slot must sit 2 tiles clear of houses / buildings / blocked props.
+		var slots_for_h: Array[Vector2i] = [MemphisLayout.house_driveway_tile(h), MemphisLayout.house_curb_tile(h)]
+		for slot in slots_for_h:
+			if slot == h:
+				continue
+			if not MemphisLayout.vehicle_tile_clear(slot):
+				continue
+			by_region[region].append(Vector2(slot))
+			break
 	for r in regions:
 		var slots: Array = by_region[r]
 		slots.sort_custom(func(a, b):
@@ -276,7 +294,7 @@ static func suburb_parked_vehicle_seed_objects() -> Array:
 				var key := "%d,%d" % [int(tile.x), int(tile.y)]
 				if not used.has(key):
 					used[key] = true
-					out.append({"key": kind, "tile": tile, "free": true})
+					out.append({"key": kind, "tile": tile, "free": false})
 					placed += 1
 					region_placed += 1
 				i = (i + stride) % slots.size()
@@ -293,7 +311,7 @@ static func suburb_parked_vehicle_seed_objects() -> Array:
 					if used.has(key):
 						continue
 					used[key] = true
-					out.append({"key": kind, "tile": tile, "free": true})
+					out.append({"key": kind, "tile": tile, "free": false})
 					placed += 1
 	return out
 
@@ -334,7 +352,7 @@ static func reseed_tile_for_type(type_key: String, current_tile: Vector2) -> Vec
 				var h: Vector2i = houses.pick_random()
 				return safe_drop_tile(Vector2(h) + Vector2(1, 0))
 			return random_open_tile()
-		"charger", "truck", "altima":
+		"charger", "truck", "altima", "karen":
 			var vreg: Variant = [
 				"Bartlett", "Cordova", "Germantown", "Collierville",
 				"East Memphis", "South Memphis", "Midtown",

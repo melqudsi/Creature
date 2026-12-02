@@ -62,6 +62,9 @@ const ROADS: Array = [
 	{"name": "385", "rect": Rect2i(54, 92, 106, 2), "kind": "interstate"},
 	{"name": "Poplar Ave", "rect": Rect2i(16, 34, 140, 2), "kind": "street"},
 	{"name": "Union Ave", "rect": Rect2i(16, 28, 46, 2), "kind": "street"},
+	{"name": "Madison Ave", "rect": Rect2i(16, 24, 44, 2), "kind": "street"},
+	{"name": "Beale St", "rect": Rect2i(16, 31, 18, 2), "kind": "street"},
+	{"name": "Cooper St", "rect": Rect2i(50, 30, 2, 28), "kind": "street"},
 	# Walnut Grove reaches back to E Parkway, which ties it into Union (they
 	# connect in the real world; previously disconnected in-game).
 	{"name": "Walnut Grove Rd", "rect": Rect2i(60, 24, 70, 2), "kind": "street"},
@@ -137,7 +140,7 @@ const ROADS: Array = [
 const SCATTER_SPECS: Array = [
 	# Houses in snap regions come from street-snapped lots, not random scatter.
 	{"rect": Rect2i(16, 2, 53, 15), "houses": 0, "trees": 14},    # North Memphis
-	{"rect": Rect2i(19, 21, 15, 26), "towers": 9},                # Downtown core
+	{"rect": Rect2i(19, 21, 15, 26), "towers": 0},                # Downtown core (street-snapped)
 	{"rect": Rect2i(35, 19, 33, 36), "houses": 0, "trees": 12},   # Midtown
 	{"rect": Rect2i(71, 19, 28, 37), "houses": 0, "trees": 16},  # East Memphis
 	{"rect": Rect2i(72, 2, 85, 14), "houses": 0, "trees": 16},    # Bartlett
@@ -379,6 +382,10 @@ static func house_tiles() -> Array[Vector2i]:
 static func tower_tiles() -> Array[Vector2i]:
 	return _scatter()["towers"] as Array[Vector2i]
 
+
+static func shop_tiles() -> Array[Vector2i]:
+	return _scatter()["shops"] as Array[Vector2i]
+
 ## Water + all solid props, as a Dictionary for O(1) pathfinding lookups.
 ## (The old Array-based blocked list would make A* crawl at this tile count.)
 static func blocked_tiles() -> Dictionary:
@@ -395,6 +402,8 @@ static func blocked_tiles() -> Dictionary:
 	for t in house_tiles():
 		blocked[t] = true
 	for t in tower_tiles():
+		blocked[t] = true
+	for t in shop_tiles():
 		blocked[t] = true
 	for t in landmark_solid_tiles():
 		blocked[t] = true
@@ -424,6 +433,8 @@ static func _scatter() -> Dictionary:
 		used[t] = true
 	# Street-snapped suburban / midtown lots first so trees never land on them.
 	_register_street_house_lots(used, houses)
+	var shops: Array[Vector2i] = []
+	_register_city_buildings(used, towers, shops)
 	# Fixed iteration order keeps generation deterministic across clients.
 	for spec in SCATTER_SPECS:
 		var rect: Rect2i = spec["rect"]
@@ -436,6 +447,7 @@ static func _scatter() -> Dictionary:
 		"trees": _outside_rects(trees, clear),
 		"houses": _outside_rects(houses, clear),
 		"towers": _outside_rects(towers, clear),
+		"shops": _outside_rects(shops, clear),
 	}
 	return _scatter_cache
 
@@ -478,8 +490,12 @@ static func _fill(rng: RandomNumberGenerator, rect: Rect2i, count: int, out: Arr
 ## Facing cache: house tile -> Vector2i direction toward the street it faces.
 static var _house_face: Dictionary = {}
 
-const LOT_STEP := 3
-const LOT_SETBACK := 2
+# Big front / side / back yards: ~65% fewer houses than the packed 821-lot pass,
+# with a 2-tile lawn + driveway strip in front and generous side spacing.
+const LOT_STEP := 5
+const LOT_SETBACK := 3
+const LOT_BACK := 1
+const LOT_SIDE := 2
 
 static func house_face_dir(tile: Vector2i) -> Vector2i:
 	if _scatter().is_empty():
@@ -501,19 +517,21 @@ static func house_face_yaw(tile: Vector2i) -> float:
 
 
 static func house_driveway_tile(house: Vector2i) -> Vector2i:
+	# Street end of the front-yard driveway — far enough from the house
+	# collider that Become + drive-off never instant-crashes.
 	var d := house_face_dir(house)
 	if d == Vector2i.ZERO:
 		return house
-	return house + d
+	return house + d * (LOT_SETBACK - 1)
 
 
 static func house_curb_tile(house: Vector2i) -> Vector2i:
-	# A curb slot just beside the driveway, still off the asphalt.
+	# A curb slot just beside the street-end driveway, still off the asphalt.
 	var d := house_face_dir(house)
 	if d == Vector2i.ZERO:
 		return house
 	var side := Vector2i(-d.y, d.x)
-	return house + d + side
+	return house + d * (LOT_SETBACK - 1) + side
 
 
 static func parked_vehicle_yaw(tile: Vector2) -> float:
@@ -546,24 +564,33 @@ static func _tile_in_map(t: Vector2i) -> bool:
 	return t.x >= 1 and t.y >= 1 and t.x <= GameConfig.MAP_W - 2 and t.y <= GameConfig.MAP_H - 2
 
 
-static func _lot_ok(house: Vector2i, drive: Vector2i, used: Dictionary) -> bool:
-	if not _tile_in_map(house) or not _tile_in_map(drive):
+static func _lot_reserved(house: Vector2i, face: Vector2i) -> Array[Vector2i]:
+	# Reserve the house footprint and the front-yard / driveway tiles so
+	# trees and other lots never land on them. Side and back spacing comes
+	# from LOT_STEP / LOT_SETBACK so tight blocks still get houses.
+	var out: Array[Vector2i] = [house]
+	for i in range(1, LOT_SETBACK):
+		out.append(house + face * i)
+	return out
+
+
+static func _lot_ok(house: Vector2i, face: Vector2i, used: Dictionary) -> bool:
+	if face == Vector2i.ZERO:
 		return false
-	if used.has(house) or used.has(drive):
+	var drive: Vector2i = house + face * (LOT_SETBACK - 1)
+	if not is_road(drive + face):
 		return false
-	if is_water(house) or is_water(drive) or is_road(house) or is_road(drive):
-		return false
-	if OLD_WORLD_RECT.has_point(house) or OLD_WORLD_RECT.has_point(drive):
-		return false
-	if GameConfig.LANDFILL_RECT.has_point(house) or GameConfig.LANDFILL_RECT.has_point(drive):
-		return false
-	for r in landmark_clear_rects():
-		var rect: Rect2i = r
-		if rect.has_point(house) or rect.has_point(drive):
+	var reserved: Array[Vector2i] = _lot_reserved(house, face)
+	for t in reserved:
+		if not _tile_in_map(t):
 			return false
-	for n in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
-		if used.has(house + n):
+		if used.has(t) or is_water(t) or is_road(t):
 			return false
+		if OLD_WORLD_RECT.has_point(t) or GameConfig.LANDFILL_RECT.has_point(t):
+			return false
+		for r in landmark_clear_rects():
+			if (r as Rect2i).has_point(t):
+				return false
 	return true
 
 
@@ -581,16 +608,18 @@ static func _register_street_house_lots(used: Dictionary, houses: Array[Vector2i
 			while x < rect.position.x + rect.size.x - 1:
 				for side in [-1, 1]:
 					var edge := y0 if side < 0 else y1
+					var face := Vector2i(0, -side)
 					var house := Vector2i(x, edge + side * LOT_SETBACK)
-					var drive := Vector2i(x, edge + side)
 					if not is_house_snap_region(region_name(Vector2(house))):
 						continue
-					if not _lot_ok(house, drive, used):
+					if absi(house.x * 7 + house.y) % 5 <= 1:
 						continue
-					used[house] = true
-					used[drive] = true
+					if not _lot_ok(house, face, used):
+						continue
+					for t in _lot_reserved(house, face):
+						used[t] = true
 					houses.append(house)
-					_house_face[house] = Vector2i(0, -side)
+					_house_face[house] = face
 				x += LOT_STEP
 		else:
 			var x0 := rect.position.x
@@ -599,14 +628,210 @@ static func _register_street_house_lots(used: Dictionary, houses: Array[Vector2i
 			while y < rect.position.y + rect.size.y - 1:
 				for side in [-1, 1]:
 					var edge := x0 if side < 0 else x1
+					var face := Vector2i(-side, 0)
 					var house := Vector2i(edge + side * LOT_SETBACK, y)
-					var drive := Vector2i(edge + side, y)
 					if not is_house_snap_region(region_name(Vector2(house))):
 						continue
-					if not _lot_ok(house, drive, used):
+					if absi(house.x * 7 + house.y) % 5 <= 1:
 						continue
-					used[house] = true
-					used[drive] = true
+					if not _lot_ok(house, face, used):
+						continue
+					for t in _lot_reserved(house, face):
+						used[t] = true
 					houses.append(house)
-					_house_face[house] = Vector2i(-side, 0)
+					_house_face[house] = face
 				y += LOT_STEP
+
+
+## Facing cache for downtown / midtown towers and shops (tile -> toward street).
+static var _city_face: Dictionary = {}
+
+
+static func is_city_region(name: String) -> bool:
+	return name == "Downtown" or name == "Midtown"
+
+
+static func city_face_dir(tile: Vector2i) -> Vector2i:
+	if _scatter().is_empty():
+		pass
+	if _city_face.has(tile):
+		return _city_face[tile]
+	return _nearest_road_dir(tile)
+
+
+static func city_face_yaw(tile: Vector2i) -> float:
+	var d := city_face_dir(tile)
+	if d.x > 0:
+		return PI * 0.5
+	if d.x < 0:
+		return -PI * 0.5
+	if d.y > 0:
+		return PI
+	return 0.0
+
+
+static func _urban_reserved(tile: Vector2i, face: Vector2i, side_span: int, back: int) -> Array[Vector2i]:
+	var out: Array[Vector2i] = [tile]
+	out.append(tile + face)  # sidewalk strip toward the street
+	for i in range(1, back + 1):
+		out.append(tile - face * i)
+	return out
+
+
+static func _urban_lot_ok(tile: Vector2i, face: Vector2i, used: Dictionary, side_span: int, back: int) -> bool:
+	if face == Vector2i.ZERO or not _tile_in_map(tile):
+		return false
+	if not is_road(tile + face * URBAN_SETBACK):
+		return false
+	for t in _urban_reserved(tile, face, side_span, back):
+		if not _tile_in_map(t):
+			return false
+		if used.has(t) or is_water(t) or is_road(t):
+			return false
+		if OLD_WORLD_RECT.has_point(t) or GameConfig.LANDFILL_RECT.has_point(t):
+			return false
+		for r in landmark_clear_rects():
+			if (r as Rect2i).has_point(t):
+				return false
+	return true
+
+
+const URBAN_SETBACK := 2
+const CITY_STEP := 5
+
+
+static func _register_city_buildings(used: Dictionary, towers: Array[Vector2i], shops: Array[Vector2i]) -> void:
+	_city_face.clear()
+	for road in ROADS:
+		if str(road.get("kind", "")) != "street":
+			continue
+		var rect: Rect2i = road["rect"]
+		var horizontal := rect.size.x >= rect.size.y
+		if horizontal:
+			var y0 := rect.position.y
+			var y1 := rect.position.y + rect.size.y - 1
+			var x := rect.position.x + 2
+			while x < rect.position.x + rect.size.x - 2:
+				for side in [-1, 1]:
+					var edge := y0 if side < 0 else y1
+					var face := Vector2i(0, -side)
+					var tile := Vector2i(x, edge + side * URBAN_SETBACK)
+					_try_city_lot(tile, face, side < 0, used, towers, shops)
+				x += CITY_STEP
+		else:
+			var x0 := rect.position.x
+			var x1 := rect.position.x + rect.size.x - 1
+			var y := rect.position.y + 2
+			while y < rect.position.y + rect.size.y - 2:
+				for side in [-1, 1]:
+					var edge := x0 if side < 0 else x1
+					var face := Vector2i(-side, 0)
+					var tile := Vector2i(edge + side * URBAN_SETBACK, y)
+					# Prefer the west side (smaller x, side < 0) as the "back" edge.
+					_try_city_lot(tile, face, side < 0, used, towers, shops)
+				y += CITY_STEP
+	# Guaranteed downtown / midtown towers so the skyline reads clearly even
+	# when auto-placement on tight blocks is sparse.
+	var curated: Array[Vector2i] = [
+		Vector2i(18, 22), Vector2i(23, 22), Vector2i(32, 22),
+		Vector2i(18, 26), Vector2i(24, 26), Vector2i(30, 26),
+		Vector2i(19, 37), Vector2i(24, 37), Vector2i(30, 37),
+		Vector2i(24, 41), Vector2i(19, 45), Vector2i(30, 45),
+		Vector2i(40, 22), Vector2i(40, 32), Vector2i(40, 40),
+		Vector2i(36, 26), Vector2i(54, 26),
+		Vector2i(40, 37), Vector2i(58, 37),
+		Vector2i(53, 36), Vector2i(53, 44), Vector2i(53, 52),
+	]
+	for tile in curated:
+		if used.has(tile) or is_road(tile) or is_water(tile) or not _tile_in_map(tile):
+			continue
+		if OLD_WORLD_RECT.has_point(tile) or GameConfig.LANDFILL_RECT.has_point(tile):
+			continue
+		var blocked_lm := false
+		for r in landmark_clear_rects():
+			if (r as Rect2i).has_point(tile):
+				blocked_lm = true
+				break
+		if blocked_lm or not is_city_region(region_name(Vector2(tile))):
+			continue
+		var face: Vector2i = _nearest_road_dir(tile)
+		used[tile] = true
+		if face != Vector2i.ZERO:
+			used[tile + face] = true
+			_city_face[tile] = face
+		towers.append(tile)
+
+
+static func _try_city_lot(tile: Vector2i, face: Vector2i, is_back_edge: bool, used: Dictionary, towers: Array[Vector2i], shops: Array[Vector2i]) -> void:
+	var region := region_name(Vector2(tile))
+	if not is_city_region(region):
+		return
+	var hsh := absi(tile.x * 131 + tile.y * 17)
+	# Leave plazas / empty lots so downtown and midtown stay readable.
+	if hsh % 4 == 0:
+		return
+	var want_tower := false
+	var want_shop := false
+	if region == "Downtown":
+		# Tall towers prefer the north/west (back) edge; shops fill the other side.
+		if is_back_edge and hsh % 3 != 1:
+			want_tower = true
+		elif not is_back_edge:
+			want_shop = true
+		elif hsh % 5 == 0:
+			want_shop = true
+	else:
+		# Midtown: mostly low shops, a few brick mid-rises, plenty of gaps.
+		if hsh % 6 == 0:
+			want_tower = true
+		elif hsh % 3 != 0:
+			want_shop = true
+	if not want_tower and not want_shop:
+		return
+	var side_span := 2 if want_tower else 1
+	var back := 1 if want_tower else 0
+	if not _urban_lot_ok(tile, face, used, side_span, back):
+		return
+	for t in _urban_reserved(tile, face, side_span, back):
+		used[t] = true
+	_city_face[tile] = face
+	if want_tower:
+		towers.append(tile)
+	else:
+		shops.append(tile)
+
+
+## True when a parked vehicle can sit on `tile` without overlapping a house,
+## tower, shop, tree, or other blocked prop in a 2-tile Chebyshev radius.
+## Roads (and the open lawn of a front yard) are allowed as neighbors.
+static func vehicle_tile_clear(tile: Vector2i) -> bool:
+	var blocked := blocked_tiles()
+	if blocked.has(tile) or is_water(tile):
+		return false
+	# Immediate 8-neighbors must not be a house / tower / shop / tree / landmark.
+	var dirs: Array[Vector2i] = [
+		Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1),
+		Vector2i(1, 1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(-1, -1),
+	]
+	for d in dirs:
+		var n: Vector2i = tile + d
+		if is_road(n):
+			continue
+		if blocked.has(n):
+			return false
+	# Keep a 1.85-tile radius from building centers so vehicle + house
+	# colliders (0.6 + 0.9) never overlap on Become.
+	var center := Vector2(tile)
+	for b in house_tiles():
+		if center.distance_to(Vector2(b)) < 1.85:
+			return false
+	for b in tower_tiles():
+		if center.distance_to(Vector2(b)) < 1.85:
+			return false
+	for b in shop_tiles():
+		if center.distance_to(Vector2(b)) < 1.85:
+			return false
+	for b in landmark_solid_tiles():
+		if center.distance_to(Vector2(b)) < 1.85:
+			return false
+	return true

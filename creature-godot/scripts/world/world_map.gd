@@ -138,6 +138,7 @@ func _ready() -> void:
 		click_marker.visible = false
 	if RunManager.has_signal("run_reset"):
 		RunManager.run_reset.connect(_on_run_reset)
+	_log_scene_stats()
 
 func _resolve_child_roots() -> void:
 	ground = get_node_or_null("Ground") as MeshInstance3D
@@ -574,7 +575,12 @@ func _build_buildings() -> void:
 		_scenery_houses[pos] = _spawn_world_object("house_decor", Vector3(wp.x, 0, wp.z), _buildings_root)
 	for pos in MemphisLayout.tower_tiles():
 		var wp := GameConfig.tile_to_world(Vector2(pos))
-		_spawn_world_object("tower", Vector3(wp.x, 0, wp.z), _buildings_root)
+		var tower := _spawn_world_object("tower", Vector3(wp.x, 0, wp.z), _buildings_root)
+		tower.rotation.y = MemphisLayout.city_face_yaw(pos)
+	for pos in MemphisLayout.shop_tiles():
+		var wp := GameConfig.tile_to_world(Vector2(pos))
+		var shop := _spawn_world_object("shop_decor", Vector3(wp.x, 0, wp.z), _buildings_root)
+		shop.rotation.y = MemphisLayout.city_face_yaw(pos)
 	var pyr := GameConfig.tile_to_world(Vector2(MemphisLayout.PYRAMID_TILE))
 	_pyramid_obj = _spawn_world_object("pyramid", Vector3(pyr.x, 0, pyr.z), _buildings_root)
 	var pad := Node3D.new()
@@ -1045,6 +1051,8 @@ func _object_cfg(key: String) -> Dictionary:
 			return {"kind": "building", "form_key": FormDefs.HOUSE, "visual": "building", "radius": 0.9, "display_name": "House"}
 		"tower":
 			return {"kind": "building", "form_key": "", "visual": "tower", "radius": 0.85, "display_name": "Tower"}
+		"shop", "shop_decor":
+			return {"kind": "building", "form_key": "", "visual": "shop", "radius": 0.75, "display_name": "Shop"}
 		"pyramid":
 			return {"kind": "building", "form_key": FormDefs.PYRAMID, "visual": "pyramid", "radius": 2.2, "display_name": "The Pyramid"}
 		"kroger":
@@ -2646,20 +2654,21 @@ func _build_suburb_dressing() -> void:
 		var forward := Vector3(0, 0, -1).rotated(Vector3.UP, yaw)
 		var right := Vector3(1, 0, 0).rotated(Vector3.UP, yaw)
 		var wp := GameConfig.tile_to_world(Vector2(pos))
-		# Concrete driveway running from the front door to the street edge.
-		var drive_len := 1.85
+		# Concrete driveway from the front door across the big front yard to the curb.
+		var drive_len := float(MemphisLayout.LOT_SETBACK) - 0.85
 		_add_prop(root, ObjectMesh.build_driveway(drive_len), wp + forward * (0.55 + drive_len * 0.5), yaw)
-		_add_prop(root, ObjectMesh.build_mailbox(), wp + forward * 1.05 - right * 0.7, yaw)
-		if rng.randf() < 0.6:
-			_add_prop(root, ObjectMesh.build_hedge(), wp + right * 1.15 + forward * 0.15, yaw)
-		if rng.randf() < 0.45:
-			_add_prop(root, ObjectMesh.build_fence_panel(house_i % 2 == 0), wp - forward * 1.15 + right * 0.2, yaw + PI * 0.5)
-		if rng.randf() < 0.32:
-			_add_prop(root, ObjectMesh.build_picnic(), wp - forward * 1.15 - right * 1.05, yaw)
-		elif rng.randf() < 0.4:
-			_add_prop(root, ObjectMesh.build_bbq_prop(), wp - forward * 1.1 - right * 0.9, yaw)
-		if house_i % 4 == 0:
-			_add_prop(root, ObjectMesh.build_yard_lamp(), wp + forward * 0.85 + right * 1.25, yaw)
+		# Mailbox at the street end of the driveway, not against the house.
+		_add_prop(root, ObjectMesh.build_mailbox(), wp + forward * (float(MemphisLayout.LOT_SETBACK) - 1.15) - right * 0.7, yaw)
+		if rng.randf() < 0.22:
+			_add_prop(root, ObjectMesh.build_hedge(), wp + right * 2.2 + forward * 0.4, yaw)
+		if rng.randf() < 0.16:
+			_add_prop(root, ObjectMesh.build_fence_panel(house_i % 2 == 0), wp - forward * 1.6 + right * 0.4, yaw + PI * 0.5)
+		if rng.randf() < 0.10:
+			_add_prop(root, ObjectMesh.build_picnic(), wp - forward * 1.6 - right * 1.4, yaw)
+		elif rng.randf() < 0.12:
+			_add_prop(root, ObjectMesh.build_bbq_prop(), wp - forward * 1.5 - right * 1.2, yaw)
+		if house_i % 8 == 0:
+			_add_prop(root, ObjectMesh.build_yard_lamp(), wp + forward * 1.4 + right * 1.8, yaw)
 	_build_density_dressing()
 
 
@@ -2703,15 +2712,15 @@ func _build_density_dressing() -> void:
 					if not _density_tile_ok(t, house_at, tree_at, used):
 						continue
 					var hsh := absi(x * 131 + side_y * 17 + 9)
-					if (not is_interstate) and (x % 6 == 2):
+					if (not is_interstate) and (x % 18 == 2):
 						var wp := GameConfig.tile_to_world(Vector2(t))
 						light_xf.append(Transform3D(Basis.IDENTITY, Vector3(wp.x, 0, wp.z)))
 						used[t] = true
-					elif (not is_interstate) and (x % 11 == 4) and hsh % 3 == 0:
+					elif (not is_interstate) and (x % 16 == 4) and hsh % 3 == 0:
 						var wp2 := GameConfig.tile_to_world(Vector2(t))
 						hydrant_xf.append(Transform3D(Basis.IDENTITY, Vector3(wp2.x, 0, wp2.z)))
 						used[t] = true
-					elif x % 4 == (0 if side_y < y0 else 2) and hsh % 5 != 0:
+					elif x % 9 == (0 if side_y < y0 else 4) and hsh % 5 != 0:
 						_queue_density_tree(t, hsh, dec_xf, evg_xf, mag_xf, used)
 		else:
 			var x0 := rect.position.x
@@ -2722,22 +2731,22 @@ func _build_density_dressing() -> void:
 					if not _density_tile_ok(t, house_at, tree_at, used):
 						continue
 					var hsh := absi(side_x * 59 + y * 97 + 21)
-					if (not is_interstate) and (y % 6 == 2):
+					if (not is_interstate) and (y % 18 == 2):
 						var wp := GameConfig.tile_to_world(Vector2(t))
 						light_xf.append(Transform3D(Basis.IDENTITY, Vector3(wp.x, 0, wp.z)))
 						used[t] = true
-					elif (not is_interstate) and (y % 11 == 4) and hsh % 3 == 0:
+					elif (not is_interstate) and (y % 16 == 4) and hsh % 3 == 0:
 						var wp2 := GameConfig.tile_to_world(Vector2(t))
 						hydrant_xf.append(Transform3D(Basis.IDENTITY, Vector3(wp2.x, 0, wp2.z)))
 						used[t] = true
-					elif y % 4 == (0 if side_x < x0 else 2) and hsh % 5 != 0:
+					elif y % 9 == (0 if side_x < x0 else 4) and hsh % 5 != 0:
 						_queue_density_tree(t, hsh, dec_xf, evg_xf, mag_xf, used)
 	# Fill empty grass interiors on a coarse deterministic grid.
-	for y in range(2, GameConfig.MAP_H - 2, 3):
-		for x in range(16, GameConfig.MAP_W - 2, 3):
+	for y in range(2, GameConfig.MAP_H - 2, 5):
+		for x in range(16, GameConfig.MAP_W - 2, 5):
 			var t := Vector2i(x, y)
 			var hsh := absi(x * 73856093 + y * 19349663)
-			if hsh % 4 != 0:
+			if hsh % 5 != 0:
 				continue
 			if not _density_tile_ok(t, house_at, tree_at, used):
 				continue
@@ -2747,9 +2756,11 @@ func _build_density_dressing() -> void:
 				used[t] = true
 			else:
 				_queue_density_tree(t, hsh, dec_xf, evg_xf, mag_xf, used)
-	# Yard bushes next to street-snapped houses.
+	# Yard bushes next to some street-snapped houses (not every lot).
 	for h in MemphisLayout.house_tiles():
 		if not MemphisLayout.is_house_snap_region(MemphisLayout.region_name(Vector2(h))):
+			continue
+		if absi(h.x * 7 + h.y * 3) % 3 != 0:
 			continue
 		var side := Vector2i(-MemphisLayout.house_face_dir(h).y, MemphisLayout.house_face_dir(h).x)
 		var t := h + side * 2
@@ -2925,3 +2936,23 @@ func _add_prop(parent: Node3D, node: Node3D, world_pos: Vector3, yaw: float) -> 
 	node.position = Vector3(world_pos.x, 0, world_pos.z)
 	node.rotation.y = yaw
 	parent.add_child(node)
+
+
+func _log_scene_stats() -> void:
+	var acc := {"nodes": 0, "meshes": 0}
+	_tally_node(self, acc)
+	print("[world] scene stats nodes=%d mesh_instances=%d houses=%d towers=%d shops=%d" % [
+		int(acc["nodes"]),
+		int(acc["meshes"]),
+		MemphisLayout.house_tiles().size(),
+		MemphisLayout.tower_tiles().size(),
+		MemphisLayout.shop_tiles().size(),
+	])
+
+
+func _tally_node(n: Node, acc: Dictionary) -> void:
+	acc["nodes"] = int(acc["nodes"]) + 1
+	if n is MeshInstance3D:
+		acc["meshes"] = int(acc["meshes"]) + 1
+	for c in n.get_children():
+		_tally_node(c, acc)
