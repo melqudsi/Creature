@@ -109,10 +109,21 @@ func _build_menu_dropdown() -> void:
 	_menu_panel = PanelContainer.new()
 	_menu_panel.name = "MenuDropdown"
 	_menu_panel.visible = false
+	_menu_panel.z_index = 80
 	_menu_panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	_menu_panel.offset_left = 12.0
 	_menu_panel.offset_top = 70.0
 	_menu_panel.offset_right = 196.0
+	var menu_style := StyleBoxFlat.new()
+	menu_style.bg_color = Color(0.04, 0.06, 0.10, 0.97)
+	menu_style.border_color = Color(0.35, 0.55, 0.75, 1)
+	menu_style.set_border_width_all(2)
+	menu_style.set_corner_radius_all(10)
+	menu_style.content_margin_left = 8
+	menu_style.content_margin_top = 8
+	menu_style.content_margin_right = 8
+	menu_style.content_margin_bottom = 8
+	_menu_panel.add_theme_stylebox_override("panel", menu_style)
 	add_child(_menu_panel)
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 6)

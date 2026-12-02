@@ -36,6 +36,9 @@ Godot **4.7+**, Forward+. Main scene `scenes/main.tscn`. Use `class_name` + type
 
 ## HUD (`sc2_hud.gd`)
 
+The top-left menu dropdown uses `z_index = 80` and an opaque dark panel style so `Sign Out` / `Admin` / `SFX` render in front of the Beacon Charge bar on narrow mobile viewports.
+
+
 - Action buttons live in `$ActionBar` (tscn): Become, Special, Pop Out, Pick Up, Drop, Steal, Eat, House (contextual Upgrade/Take Vault/Rob), plus code-built Deposit / Overdrive / personal-upgrade / smoker-upgrade buttons. `house_action()` and money-button updates are throttled to **5 Hz** (every 0.2s) in `_process`.
 - While carrying depositable loot, a cyan **Haul to the Pyramid · N tiles** button sits above the action bar and calls `Creature.go_to_deposit_pad()`. Within 2.5 tiles of the pad, a large gold **DEPOSIT (+X)** / **ON THE PAD** banner also appears (in addition to auto-deposit when you actually step on the pad). Both must stay registered in `consumes_pointer_at()`.
 - `pyramid_hud.tscn` is instanced by `sc2_hud.gd` and must stay registered in `consumes_pointer_at()` (especially the Blastoff recap / Start New Run button). The charge bar is offset below the top-left menu / top-right announcement buttons so they no longer overlap.
@@ -58,6 +61,8 @@ Godot **4.7+**, Forward+. Main scene `scenes/main.tscn`. Use `class_name` + type
 - All props/forms are procedural in `ObjectMesh.build(visual)` — add new visuals there so props and worn forms match 1:1.
 - Buildings: box body + flat roof slab (regular houses); the Big House uses a `PrismMesh` gable roof (rotated 90° on Y for a ridge along X). Meshes with self-managed materials (window panes, light beams) carry a `no_fade` meta so the occlusion fade doesn't stomp them.
 - Idle animations: local "breathing" vs remote "sway" with per-creature phase offsets; remote facing is seeded per `user_id`.
+- Lighting is set in `main.gd` `_setup_environment()`. Desktop Forward+ keeps the richer values (sun energy 1.45, ambient 0.62, filmic exposure 1.08, glow on). The live web / `--rendering-method gl_compatibility` path detects `RenderingServer.get_current_rendering_method() == "gl_compatibility"` and applies a lower-energy set (sun 0.82, ambient 0.32, sky contribution 0.40, exposure 0.78, background energy 0.75, glow off) so mobile WebGL2 matches the desktop look instead of washing out.
+- The Memphis Zoo `MEMPHIS ZOO` Label3D is world-aligned (no billboard, depth-tested) on the south face of the entrance crossbar, slightly proud of a dark backing strip.
 
 ## Engine / platform gotchas (hard-won — do not rediscover)
 
@@ -69,6 +74,7 @@ Godot **4.7+**, Forward+. Main scene `scenes/main.tscn`. Use `class_name` + type
 6. iOS browser fullscreen API doesn't work — PWA Add to Home Screen. Don't call `screen.orientation.lock()` (portrait/landscape flashing).
 7. Display: 720×720 base + `stretch/aspect="expand"` (short side = 720 design px); camera flips `KEEP_WIDTH`/`KEEP_HEIGHT` by aspect.
 8. PowerShell (this dev shell) doesn't support `&&` — use `;` to chain commands.
+9. On `gl_compatibility` / WebGL2, ProceduralSky ambient + DirectionalLight energy + filmic exposure + glow stacks much brighter than Forward+. Always retune those in `_setup_environment()` when changing lighting; verify with `--rendering-method gl_compatibility`, not just the editor's Forward+ view.
 
 ## Performance rules
 

@@ -56,23 +56,43 @@ func _setup_environment() -> void:
 	sky.sky_material = sky_mat
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.62
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_exposure = 1.08
-	env.glow_enabled = true
 	env.glow_intensity = 0.35
 	env.glow_bloom = 0.08
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.72, 0.80, 0.88)
-	env.fog_density = 0.0018
 	env.fog_aerial_perspective = 0.4
+	# gl_compatibility (mobile WebGL2 / --rendering-method gl_compatibility)
+	# stacks ProceduralSky ambient + sun energy + filmic exposure + glow much
+	# hotter than desktop Forward+. Recalibrate so the two look matched.
+	var compat := RenderingServer.get_current_rendering_method() == "gl_compatibility"
+	if compat:
+		env.ambient_light_energy = 0.32
+		env.ambient_light_sky_contribution = 0.40
+		env.tonemap_exposure = 0.78
+		env.background_energy_multiplier = 0.75
+		env.glow_enabled = false
+		env.fog_density = 0.0012
+		sky_mat.sky_energy_multiplier = 0.85
+	else:
+		env.ambient_light_energy = 0.62
+		env.tonemap_exposure = 1.08
+		env.glow_enabled = true
+		env.fog_density = 0.0018
 	world_env.environment = env
 	var sun := get_node_or_null("DirectionalLight3D") as DirectionalLight3D
 	if sun:
 		sun.light_color = Color(1.0, 0.95, 0.88)
-		sun.light_energy = 1.45
+		sun.light_energy = 0.82 if compat else 1.45
 		sun.shadow_enabled = true
 		sun.directional_shadow_max_distance = 80.0
+	print("[env] renderer=%s compat_lighting=%s sun=%.2f exposure=%.2f ambient=%.2f" % [
+		RenderingServer.get_current_rendering_method(),
+		str(compat),
+		sun.light_energy if sun else -1.0,
+		env.tonemap_exposure,
+		env.ambient_light_energy,
+	])
 
 
 func _resolve_scene_nodes() -> void:

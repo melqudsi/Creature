@@ -778,13 +778,16 @@ func _build_zoo_entrance(parent: Node3D) -> void:
 			band.material_override = band_red if row % 2 == 0 else band_teal
 			band.position = Vector3(px, 0.42 + row * 0.38, pz + 0.02)
 			parent.add_child(band)
-	# Lintel beam between pylons.
+	# Lintel / crossbar between pylons (tall enough to carry the sign).
 	var lintel := MeshInstance3D.new()
 	var lintel_mesh := BoxMesh.new()
-	lintel_mesh.size = Vector3(2.05, 0.28, 0.5)
+	const LINTEL_H := 0.40
+	const LINTEL_D := 0.55
+	lintel_mesh.size = Vector3(2.05, LINTEL_H, LINTEL_D)
 	lintel.mesh = lintel_mesh
 	lintel.material_override = sand
-	lintel.position = Vector3(gate.x, PYLON_H + 0.05, pz)
+	var lintel_y := PYLON_H + 0.12
+	lintel.position = Vector3(gate.x, lintel_y, pz)
 	parent.add_child(lintel)
 	# Sloped lintel caps matching pylon angle.
 	for side in [-1.0, 1.0]:
@@ -796,32 +799,34 @@ func _build_zoo_entrance(parent: Node3D) -> void:
 		lc.position = Vector3(gate.x + side * 1.05, PYLON_H + CAP_H * 0.42, pz)
 		lc.rotation.x = -PYLON_SLANT
 		parent.add_child(lc)
-	# Painted lintel band on the arch beam (the sign sits ABOVE this, unobstructed).
-	var paint := MeshInstance3D.new()
-	var pm := BoxMesh.new()
-	pm.size = Vector3(2.12, 0.12, 0.08)
-	paint.mesh = pm
-	var pmat := StandardMaterial3D.new()
-	pmat.albedo_color = Color(0.12, 0.42, 0.7)
-	pmat.emission_enabled = true
-	pmat.emission = Color(0.15, 0.4, 0.75)
-	pmat.emission_energy_multiplier = 0.35
-	paint.material_override = pmat
-	paint.position = Vector3(gate.x, PYLON_H + 0.22, pz + 0.22)
-	parent.add_child(paint)
-	# Billboarded gold sign floating clearly ABOVE the arch (no backing plate —
-	# a world-aligned plate was covering "IS" from the gameplay camera).
-	# Heavy dark outline gives contrast against sky, pylons, and Midtown clutter.
+	# Dark backing strip on the south (+Z) front face of the crossbar, slightly
+	# proud so the gold letters never Z-fight or clip the beam.
+	var plate := MeshInstance3D.new()
+	var plate_mesh := BoxMesh.new()
+	plate_mesh.size = Vector3(1.96, 0.32, 0.05)
+	plate.mesh = plate_mesh
+	var plate_mat := StandardMaterial3D.new()
+	plate_mat.albedo_color = Color(0.06, 0.07, 0.10)
+	plate_mat.roughness = 0.85
+	plate.material_override = plate_mat
+	var lintel_front := pz + LINTEL_D * 0.5
+	plate.position = Vector3(gate.x, lintel_y, lintel_front + 0.025 + 0.02)
+	parent.add_child(plate)
+	# World-aligned sign (no billboard, depth-tested) facing the same way as
+	# the entrance — camera-visible south face, letters fit inside the beam.
 	var sign := Label3D.new()
 	sign.text = "MEMPHIS ZOO"
-	sign.font_size = 88
-	sign.pixel_size = 0.008
+	sign.font_size = 64
+	sign.pixel_size = 0.004
 	sign.modulate = Color(1.0, 0.9, 0.18)
-	sign.outline_size = 28
+	sign.outline_size = 16
 	sign.outline_modulate = Color(0.02, 0.03, 0.06, 1)
-	sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	sign.no_depth_test = true
-	sign.position = Vector3(gate.x, PYLON_H + CAP_H + 0.58, pz + 0.35)
+	sign.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sign.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	sign.billboard = BaseMaterial3D.BILLBOARD_DISABLED
+	sign.no_depth_test = false
+	sign.double_sided = false
+	sign.position = Vector3(gate.x, lintel_y, lintel_front + 0.07)
 	parent.add_child(sign)
 
 func _add_landmark_label(text: String, tile: Vector2, parent: Node3D) -> void:

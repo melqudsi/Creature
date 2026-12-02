@@ -40,7 +40,7 @@
 
 ## Map & world content (Slices 4, 6)
 
-- **Memphis, 160×112 tiles.** All layout in `scripts/world/memphis_layout.gd`: regions (Downtown, Midtown, Mud Island, Bartlett, Germantown, Collierville, …), two-lane roads with painted names, sidewalks, the sunken Mississippi + M Bridge (dead-ends west), landmarks (U of M campus halls, Shelby Farms, Memphis Zoo, Airport/FedEx, Krogers with parked carts/Altimas, The Pyramid). The Zoo entrance sign is a billboarded gold `MEMPHIS ZOO` Label3D with a heavy dark outline, mounted above the arch so every letter stays readable from the gameplay camera.
+- **Memphis, 160×112 tiles.** All layout in `scripts/world/memphis_layout.gd`: regions (Downtown, Midtown, Mud Island, Bartlett, Germantown, Collierville, …), two-lane roads with painted names, sidewalks, the sunken Mississippi + M Bridge (dead-ends west), landmarks (U of M campus halls, Shelby Farms, Memphis Zoo, Airport/FedEx, Krogers with parked carts/Altimas, The Pyramid). The Zoo entrance sign is a world-aligned gold `MEMPHIS ZOO` Label3D (no billboard) mounted on the south face of the arch crossbar, slightly proud of a dark backing strip so every letter stays readable and nothing floats over the zoo yard.
 - Scatter (houses/trees/towers) uses fixed seed `MemphisLayout.SCATTER_SEED` so all clients build identical worlds (blocked tiles must agree).
 - The original 32×24 world (Dump, BBQ Corner, Bus Stop) is embedded at `GameConfig.OLD_WORLD_OFFSET` inside South Memphis.
 - **The Pyramid:** shapeshiftable, speed 0; special = abduction (sky beam + saucer, NPC beam-up, nearby player kill), synced via transient `abduction` rows.
