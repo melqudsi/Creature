@@ -45,6 +45,7 @@ var _scenery_trees: Dictionary = {}   # Vector2i -> WorldObject
 var _tree_homes_done: Dictionary = {} # row id -> true
 var _pyramid_obj: WorldObject = null
 var _abductions_seen: Dictionary = {}
+var _live_blastoff_fx: Array = []
 var _live_abduction_fx: Array[Node3D] = []
 var _dump_cash_next_ok_msec := 0
 const DUMP_CASH_RADIUS_TILES := 12.0
@@ -1547,12 +1548,82 @@ func _on_run_reset(_row: Dictionary) -> void:
 		if fx != null and is_instance_valid(fx):
 			fx.queue_free()
 	_live_abduction_fx.clear()
+	for fx in _live_blastoff_fx:
+		if fx != null and is_instance_valid(fx):
+			fx.queue_free()
+	_live_blastoff_fx.clear()
+
+
 
 
 func play_blastoff_fx() -> void:
+	# Celebratory flare + fireworks around the Pyramid — not an abduction.
 	var wpos := GameConfig.tile_to_world(Vector2(MemphisLayout.PYRAMID_TILE))
-	_spawn_abduction_fx(wpos, 2.0)
-	GameState.abduction_zoom_requested.emit(ABDUCTION_FX_SEC)
+	var root := Node3D.new()
+	root.name = "BlastoffFinale"
+	root.position = Vector3(wpos.x, 0, wpos.z)
+	add_child(root)
+	_live_blastoff_fx.append(root)
+	# Soaring gold/white sky-beam flare.
+	var flare := MeshInstance3D.new()
+	var shaft := CylinderMesh.new()
+	shaft.top_radius = 0.08
+	shaft.bottom_radius = 1.15
+	shaft.height = 28.0
+	flare.mesh = shaft
+	var fmat := StandardMaterial3D.new()
+	fmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	fmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	fmat.albedo_color = Color(1.0, 0.92, 0.55, 0.55)
+	fmat.emission_enabled = true
+	fmat.emission = Color(1.0, 0.9, 0.45)
+	var compat := RenderingServer.get_current_rendering_method() == "gl_compatibility"
+	fmat.emission_energy_multiplier = 1.4 if compat else 3.2
+	flare.material_override = fmat
+	flare.position = Vector3(0, 16.0, 0)
+	root.add_child(flare)
+	var light := OmniLight3D.new()
+	light.light_color = Color(1.0, 0.9, 0.55)
+	light.light_energy = 2.2 if compat else 5.0
+	light.omni_range = 28.0
+	light.shadow_enabled = false
+	light.position = Vector3(0, 8.0, 0)
+	root.add_child(light)
+	# Burst of unshaded "fireworks" sparks in gold, cyan, and violet.
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	var pal := [Color(1.0, 0.85, 0.3), Color(1.0, 0.45, 0.2), Color(0.5, 0.9, 1.0), Color(0.85, 0.5, 1.0), Color(1.0, 1.0, 0.85)]
+	for i in 42:
+		var spark := MeshInstance3D.new()
+		var sph := SphereMesh.new()
+		sph.radius = rng.randf_range(0.06, 0.14)
+		sph.height = sph.radius * 2.0
+		spark.mesh = sph
+		var sm := StandardMaterial3D.new()
+		sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		sm.albedo_color = pal[i % pal.size()]
+		sm.emission_enabled = true
+		sm.emission = sm.albedo_color
+		sm.emission_energy_multiplier = 1.2 if compat else 2.4
+		spark.material_override = sm
+		spark.position = Vector3(0, 3.2, 0)
+		root.add_child(spark)
+		var dir := Vector3(rng.randf_range(-1.0, 1.0), rng.randf_range(0.4, 1.6), rng.randf_range(-1.0, 1.0)).normalized()
+		dir *= rng.randf_range(4.0, 11.0)
+		var tws := spark.create_tween()
+		tws.tween_property(spark, "position", spark.position + dir, 1.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tws.parallel().tween_property(spark, "scale", Vector3.ZERO, 1.6).set_delay(0.35)
+	var tw := root.create_tween()
+	tw.tween_property(flare, "scale", Vector3(1.8, 1.35, 1.8), 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(flare, "scale", Vector3(0.6, 1.6, 0.6), 1.8)
+	tw.parallel().tween_property(fmat, "albedo_color:a", 0.0, 2.2)
+	tw.tween_callback(func() -> void:
+		if is_instance_valid(root):
+			root.queue_free()
+		_live_blastoff_fx.erase(root)
+	)
+	# Pull the camera back so the flare reads against the sky.
+	GameState.abduction_zoom_requested.emit(4.0)
 
 
 func register_abduction(id: String, tile: Vector2) -> void:

@@ -11,6 +11,9 @@ var _beacon: MeshInstance3D
 var _beacon_light: OmniLight3D
 var _pulse := 0.0
 var _pyramid_origin := Vector3.ZERO
+var _shockwaves: Array[MeshInstance3D] = []
+var _hold: Node3D
+var _apex_y := 2.35
 
 
 func _ready() -> void:
@@ -44,18 +47,27 @@ func _process(delta: float) -> void:
 	if _beacon:
 		var energy := _beacon_energy()
 		var widen := _beacon_width()
-		_beacon.scale = Vector3(widen * (1.0 + 0.12 * sin(_pulse * 0.7)), 1.0, widen * (1.0 + 0.12 * sin(_pulse * 0.7)))
+		var tall := _beacon_height()
+		var wobble := 1.0 + 0.12 * sin(_pulse * 0.7)
+		_beacon.scale = Vector3(widen * wobble, tall, widen * wobble)
+		# Keep the shaft planted on the Pyramid apex as height changes.
+		_beacon.position.y = _apex_y + 5.0 * tall
 		var bmat := _beacon.material_override as StandardMaterial3D
 		if bmat:
 			var col := _beacon_color()
+			var compat := RenderingServer.get_current_rendering_method() == "gl_compatibility"
 			bmat.albedo_color = Color(col.r, col.g, col.b, 0.16 + 0.4 * energy)
 			bmat.emission = col
-			bmat.emission_energy_multiplier = 0.7 + 3.0 * energy
+			# Compatibility washes out if emission is cranked like Forward+.
+			bmat.emission_energy_multiplier = (0.45 + 1.35 * energy) if compat else (0.7 + 3.0 * energy)
 	if _beacon_light:
+		var compat_l := RenderingServer.get_current_rendering_method() == "gl_compatibility"
+		var e := _beacon_energy()
 		_beacon_light.light_color = _beacon_color()
-		_beacon_light.light_energy = 0.5 + 4.0 * _beacon_energy()
-		_beacon_light.omni_range = 10.0 + 8.0 * _beacon_energy()
+		_beacon_light.light_energy = (0.28 + 1.6 * e) if compat_l else (0.5 + 4.0 * e)
+		_beacon_light.omni_range = 10.0 + 8.0 * e
 	_pulse_stage_rings()
+	_pulse_shockwaves()
 
 
 func _build_pad() -> void:
@@ -144,7 +156,9 @@ func _build_beacon() -> void:
 	_beacon_light.position = Vector3(0, 3.2, 0)
 	_beacon_light.shadow_enabled = false
 	hold.add_child(_beacon_light)
+	_hold = hold
 	_build_stage_rings(hold)
+	_build_shockwaves(hold)
 
 
 func _on_run_updated(_row: Dictionary) -> void:
@@ -156,6 +170,11 @@ func _on_charge_changed(charge: int, _prev: int) -> void:
 
 
 func _on_run_reset(_row: Dictionary) -> void:
+	_pulse = 0.0
+	for ring in _shockwaves:
+		if ring:
+			ring.visible = false
+			ring.scale = Vector3.ONE
 	_apply_charge(RunManager.charge)
 
 
@@ -195,45 +214,105 @@ func _pulse_stage_rings() -> void:
 		st = 6 if RunManager.is_blastoff() else RunManager.stage
 	var energy := _beacon_energy()
 	var col := _beacon_color()
+	var compat := RenderingServer.get_current_rendering_method() == "gl_compatibility"
 	for i in _stage_rings.size():
 		var ring := _stage_rings[i]
-		var show := st >= (3 + i) or st >= 6
+		# Rings come online from Stage 2 and thicken through Blastoff.
+		var show := st >= (2 + i) or st >= 6
 		ring.visible = show
 		if not show:
 			continue
 		var mat := ring.material_override as StandardMaterial3D
 		if mat:
-			var a := 0.18 + 0.22 * energy + 0.08 * sin(_pulse * (1.1 + float(i) * 0.3))
+			var a := 0.16 + 0.20 * energy + 0.08 * sin(_pulse * (1.1 + float(i) * 0.3))
 			mat.albedo_color = Color(col.r, col.g, col.b, a)
 			mat.emission = col
-			mat.emission_energy_multiplier = 0.6 + 1.8 * energy
-		ring.rotation.y = _pulse * (0.4 + float(i) * 0.15)
+			mat.emission_energy_multiplier = (0.4 + 0.9 * energy) if compat else (0.6 + 1.8 * energy)
+		var spin := 0.4 + float(i) * 0.15
+		if st >= 5:
+			spin *= 2.2
+		ring.rotation.y = _pulse * spin
+
+
+func _build_shockwaves(hold: Node3D) -> void:
+	_shockwaves.clear()
+	for i in 3:
+		var ring := MeshInstance3D.new()
+		var torus := TorusMesh.new()
+		torus.inner_radius = 1.1
+		torus.outer_radius = 1.35
+		ring.mesh = torus
+		var mat := _unshaded(Color(1.0, 0.85, 0.35, 0.0))
+		ring.material_override = mat
+		ring.position = Vector3(0, 0.08, 0)
+		ring.scale = Vector3(0.6, 0.15, 0.6)
+		ring.visible = false
+		hold.add_child(ring)
+		_shockwaves.append(ring)
+
+
+func _pulse_shockwaves() -> void:
+	var hype := RunManager.is_available() and (RunManager.stage >= 5 or RunManager.is_blastoff() or RunManager.is_overdrive_active())
+	for i in _shockwaves.size():
+		var ring := _shockwaves[i]
+		ring.visible = hype
+		if not hype:
+			continue
+		var phase := fmod(_pulse * 0.55 + float(i) * 0.33, 1.0)
+		var rad := 0.7 + 2.8 * phase
+		ring.scale = Vector3(rad, 0.12, rad)
+		var mat := ring.material_override as StandardMaterial3D
+		if mat:
+			var a := (1.0 - phase) * (0.28 if RunManager.is_blastoff() else 0.18)
+			var col := _beacon_color()
+			mat.albedo_color = Color(col.r, col.g, col.b, a)
+			mat.emission = col
+			var compat_s := RenderingServer.get_current_rendering_method() == "gl_compatibility"
+			mat.emission_energy_multiplier = (0.25 + 0.4 * (1.0 - phase)) if compat_s else (0.4 + 0.8 * (1.0 - phase))
 
 
 func _beacon_color() -> Color:
 	if not RunManager.is_available():
-		return Color(0.5, 0.9, 1.0)
+		return Color(0.95, 0.78, 0.4)
 	if RunManager.is_blastoff():
-		return Color(1.0, 0.95, 0.75)
+		return Color(1.0, 0.95, 0.7)
 	match RunManager.stage:
 		1:
-			return Color(0.45, 0.88, 1.0)
+			return Color(0.95, 0.78, 0.38) # faint warm pulse
 		2:
-			return Color(0.4, 0.95, 0.95)
+			return Color(1.0, 0.62, 0.22) # amber
 		3:
-			return Color(0.55, 0.95, 0.7)
+			return Color(0.45, 0.92, 1.0) # cyan/gold mix (beam gold-tinted in energy)
 		4:
-			return Color(1.0, 0.82, 0.35)
+			return Color(0.72, 0.45, 1.0) # electric violet, gold rings share energy
 		_:
-			return Color(1.0, 0.93, 0.75)
+			return Color(1.0, 0.88, 0.45) # stage 5 / overdrive gold
 
 
 func _beacon_width() -> float:
 	if RunManager.is_blastoff():
-		return 1.55
+		return 1.7
 	if not RunManager.is_available():
-		return 0.85
-	return 0.75 + 0.16 * float(RunManager.stage)
+		return 0.7
+	return 0.62 + 0.20 * float(RunManager.stage)
+
+
+func _beacon_height() -> float:
+	if RunManager.is_blastoff():
+		return 2.15
+	if not RunManager.is_available():
+		return 0.7
+	match RunManager.stage:
+		1:
+			return 0.62
+		2:
+			return 0.85
+		3:
+			return 1.12
+		4:
+			return 1.42
+		_:
+			return 1.75
 
 
 func _beacon_energy() -> float:
@@ -244,7 +323,7 @@ func _beacon_energy() -> float:
 	var st := float(maxi(RunManager.stage, 1))
 	var cap := float(RunDefs.CHARGE_CAP)
 	var frac := clampf(float(RunManager.charge) / cap, 0.0, 1.0)
-	return clampf(0.10 + 0.14 * st + 0.25 * frac, 0.12, 1.0)
+	return clampf(0.10 + 0.12 * st + 0.22 * frac, 0.12, 0.95)
 
 
 func _on_deposit_burst(world_pos: Vector3, amount: int) -> void:

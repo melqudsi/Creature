@@ -4,7 +4,18 @@ This is the build-by-build record of **Creature**, moved out of `README.md` on 2
 
 **Current rules and setup live in the topic docs** (`docs/gameplay-features.md`, `docs/architecture-networking.md`, `docs/build-deploy-testing.md`, and the rest of the routing table in [`_agent_index.md`](../_agent_index.md)). Later builds supersede earlier slice notes in this file — treat this as history, not the live design.
 
-The current shipped build is **`build 2026-12-01b`**.
+The current shipped build is **`build 2026-12-01c`**.
+
+## Co-op feed, stage escalation, and Blastoff finale (`build 2026-12-01c`)
+
+Ships on top of `build 2026-12-01b` plus the already-committed announcement / Stage 1 hint fix (`0b261f0`):
+
+- **Live City Activity Feed** — a compact left-column ticker (max 4 fading lines) reports teammate and local Pyramid deposits (with vault/crate callouts), stage unlocks, stunts, and charge milestones. It sits below the menu and Beacon cluster so it never covers the top bar or mobile controls. Built from diffs of the existing `pyramid_runs.deposit_by_player` / `stage` / `status` fields — no new SQL.
+- **Run scoreboard** — a compact **Run** chip opens a collapsible contributor panel (name, charge, share %, MVP, run timer, stage/charge). On portrait it tucks under the Beacon bar so it does not collide with the stage name or Overdrive line.
+- **Incremental juice** — the Beacon bar eases and flashes on deposits, haul streaks call out rapid drops, and a gold milestone cue under the bar always shows the next unlock (e.g. `79 to Stage 2 — Pitmasters`).
+- **Stage escalation** — the Pyramid sky-beam grows taller, wider, and shifts color each stage (warm pulse → amber → cyan → violet/gold with orbiting rings → Stage 5 gold Overdrive beam plus ground shockwave rings). Atmosphere accents are color-only (horizon/fog) so Compatibility lighting stays at the 01b calibration and mobile WebGL2 does not wash out.
+- **Blastoff finale** — hitting 1000 plays a soaring flare, Memphis fireworks burst, fanfare SFX, and a **Run Complete** recap (duration, top contributors / MVP, total charge, **Start New Run**). Start New Run still clears beam, rings, shockwaves, flare FX, HUD labels, feed, bar style, and atmosphere with no leftover finale state.
+- **Legibility** — the web `#build-stamp` sits on a dark pill with a light outline so it stays readable over grass; the bottom-left zone label gets a stronger outline/shadow. The recap card shrinks to stay on-screen in portrait.
 
 ## Mobile lighting, mounted Zoo sign, and GTA Memphis splash (`build 2026-12-01b`)
 

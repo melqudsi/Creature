@@ -62,6 +62,12 @@ var _mute_btn: Button
 func _ready() -> void:
 	theme = preload("res://assets/themes/sc2_theme.tres")
 	toast_panel.visible = false
+	if region_label:
+		region_label.add_theme_color_override("font_outline_color", Color(0.03, 0.04, 0.07, 0.92))
+		region_label.add_theme_constant_override("outline_size", 8)
+		region_label.add_theme_color_override("font_shadow_color", Color(0.02, 0.03, 0.05, 0.7))
+		region_label.add_theme_constant_override("shadow_offset_x", 1)
+		region_label.add_theme_constant_override("shadow_offset_y", 1)
 	menu_button.focus_mode = Control.FOCUS_NONE
 	menu_button.text = ""
 	menu_button.icon = _make_hamburger_icon()

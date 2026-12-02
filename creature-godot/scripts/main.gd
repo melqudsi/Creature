@@ -13,6 +13,11 @@ const IDLE_LOGOUT_SEC := 2400.0
 var _onboarding: Control
 var _world_started := false
 var _idle_sec := 0.0
+var _world_env: WorldEnvironment
+var _sky_mat: ProceduralSkyMaterial
+var _base_horizon := Color(0.78, 0.84, 0.90)
+var _base_fog := Color(0.72, 0.80, 0.88)
+var _compat_lighting := false
 
 func _ready() -> void:
 	GameState.last_player_input_ms = Time.get_ticks_msec()
@@ -80,6 +85,11 @@ func _setup_environment() -> void:
 		env.glow_enabled = true
 		env.fog_density = 0.0018
 	world_env.environment = env
+	_world_env = world_env
+	_sky_mat = sky_mat
+	_compat_lighting = compat
+	_base_horizon = sky_mat.sky_horizon_color
+	_base_fog = env.fog_light_color
 	var sun := get_node_or_null("DirectionalLight3D") as DirectionalLight3D
 	if sun:
 		sun.light_color = Color(1.0, 0.95, 0.88)
@@ -93,6 +103,52 @@ func _setup_environment() -> void:
 		env.tonemap_exposure,
 		env.ambient_light_energy,
 	])
+	if RunManager and not RunManager.stage_changed.is_connected(_on_stage_atmosphere):
+		RunManager.stage_changed.connect(_on_stage_atmosphere)
+	if RunManager and RunManager.has_signal("run_reset") and not RunManager.run_reset.is_connected(_on_run_atmosphere_reset):
+		RunManager.run_reset.connect(_on_run_atmosphere_reset)
+	_apply_stage_atmosphere(RunManager.stage if RunManager.is_available() else 1, RunManager.is_blastoff() if RunManager.has_method("is_blastoff") else false)
+
+
+
+func _on_stage_atmosphere(stage: int, _previous: int) -> void:
+	_apply_stage_atmosphere(stage, RunManager.is_blastoff())
+
+
+func _on_run_atmosphere_reset(_row: Dictionary) -> void:
+	_apply_stage_atmosphere(1, false)
+
+
+func _apply_stage_atmosphere(stage: int, blastoff: bool = false) -> void:
+	# Color-only accents — never bump energy/exposure (that washes out WebGL2).
+	if _world_env == null or _world_env.environment == null:
+		return
+	var env := _world_env.environment
+	var horizon := _base_horizon
+	var fog := _base_fog
+	if blastoff:
+		horizon = Color(0.90, 0.82, 0.70)
+		fog = Color(0.82, 0.78, 0.68)
+	else:
+		match clampi(stage, 1, 5):
+			1:
+				horizon = _base_horizon
+				fog = _base_fog
+			2:
+				horizon = Color(0.84, 0.80, 0.78)
+				fog = Color(0.78, 0.74, 0.70)
+			3:
+				horizon = Color(0.72, 0.84, 0.90)
+				fog = Color(0.70, 0.82, 0.88)
+			4:
+				horizon = Color(0.78, 0.74, 0.90)
+				fog = Color(0.72, 0.70, 0.84)
+			5:
+				horizon = Color(0.90, 0.82, 0.68)
+				fog = Color(0.82, 0.76, 0.64)
+	if _sky_mat:
+		_sky_mat.sky_horizon_color = horizon
+	env.fog_light_color = fog
 
 
 func _resolve_scene_nodes() -> void:

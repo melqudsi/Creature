@@ -8,6 +8,8 @@ signal stunt_landed(key: String, actor: String, bonus: int)
 signal blastoff_started(row: Dictionary)
 signal run_reset(row: Dictionary)
 signal run_updated(row: Dictionary)
+## kind: deposit, stage, stunt, milestone, blastoff
+signal city_event(kind: String, text: String)
 
 var available := false
 var probed := false
@@ -129,6 +131,7 @@ func apply_server_row(row: Dictionary) -> void:
 	var prev_charge := charge
 	var prev_status := status
 	var prev_run := run_number
+	var prev_deposits := deposit_by_player.duplicate()
 	var prev_seen := _seen_stunts.duplicate()
 	var had_row := not last_row.is_empty()
 	_ingest(row)
@@ -171,6 +174,8 @@ func apply_server_row(row: Dictionary) -> void:
 			GameState.show_toast(MemphisLines.stage_up(stage))
 			GameSfx.play("stageup")
 		stage_changed.emit(stage, prev_stage)
+	if had_row:
+		_broadcast_run_activity(prev_charge, prev_stage, prev_deposits, prev_status)
 	if status == "blastoff" and blastoff_at != _last_blastoff_at:
 		_last_blastoff_at = blastoff_at
 		if prev_status != "blastoff":
@@ -377,6 +382,154 @@ func current_goal_text() -> String:
 	]
 
 
+func contributors_ranked() -> Array:
+	var rows: Array = []
+	var total := 0
+	for n in deposit_by_player.keys():
+		var v := int(deposit_by_player[n])
+		if v <= 0:
+			continue
+		total += v
+		rows.append({"name": str(n), "charge": v})
+	rows.sort_custom(func(a, b): return int(a["charge"]) > int(b["charge"]))
+	if total <= 0:
+		total = 1
+	for row in rows:
+		row["pct"] = int(round(100.0 * float(row["charge"]) / float(total)))
+	return rows
+
+
+func run_elapsed_sec() -> int:
+	var start_raw := started_at
+	if start_raw.is_empty() or start_raw == "<null>" or start_raw == "null":
+		start_raw = str(last_row.get("started_at", "")) if not last_row.is_empty() else ""
+	var start_u := _ts_to_unix(start_raw)
+	if start_u <= 0:
+		start_u = _parse_iso_unix(start_raw)
+	if start_u <= 0:
+		return 0
+	var end_src := ""
+	if is_blastoff():
+		end_src = blastoff_at
+		if end_src.is_empty() or end_src == "<null>" or end_src == "null":
+			end_src = str(last_row.get("blastoff_at", "")) if not last_row.is_empty() else ""
+	var end_u := int(Time.get_unix_time_from_system())
+	if not end_src.is_empty():
+		var parsed_end := _ts_to_unix(end_src)
+		if parsed_end <= 0:
+			parsed_end = _parse_iso_unix(end_src)
+		if parsed_end > 0:
+			end_u = parsed_end
+	return maxi(0, end_u - start_u)
+
+
+func next_milestone_cue() -> String:
+	if not available or is_blastoff():
+		return ""
+	if charge >= RunDefs.CHARGE_CAP:
+		return "Beacon full — Blastoff!"
+	var next := RunDefs.next_threshold(charge)
+	var remain := next - charge
+	if next >= RunDefs.CHARGE_CAP:
+		return "%d to Blastoff" % remain
+	var nxt_stage := mini(stage + 1, 5)
+	return "%d to Stage %d — %s" % [remain, nxt_stage, RunDefs.stage_name(nxt_stage)]
+
+
+func _parse_iso_unix(raw: String) -> int:
+	var s := raw.strip_edges()
+	if s.is_empty():
+		return 0
+	# Supabase timestamps look like 2026-12-01T18:00:00.123+00:00
+	# Prefer Godot's ISO parser on the raw value first.
+	var direct := Time.get_unix_time_from_datetime_string(raw.strip_edges())
+	if direct > 0:
+		return int(direct)
+	s = s.replace("T", " ")
+	# Timezone starts after the seconds, never in the date (YYYY-MM-DD).
+	var tz_at := -1
+	for i in range(10, s.length()):
+		var ch := s.substr(i, 1)
+		if ch == "+" or ch == "Z" or (ch == "-" and i >= 19):
+			tz_at = i
+			break
+	if tz_at > 10:
+		s = s.substr(0, tz_at)
+	var dot := s.find(".")
+	if dot > 10:
+		s = s.substr(0, dot)
+	s = s.strip_edges()
+	if s.is_empty() or s == "<null>" or s == "null":
+		return 0
+	var iso := s.replace(" ", "T")
+	if iso.count(":") == 1:
+		iso += ":00"
+	return int(Time.get_unix_time_from_datetime_string(iso))
+
+
+func _broadcast_run_activity(prev_charge: int, prev_stage: int, prev_deposits: Dictionary, prev_status: String) -> void:
+	var me := _actor_name()
+	for n in deposit_by_player.keys():
+		var now_v := int(deposit_by_player[n])
+		var then_v := int(prev_deposits.get(n, 0))
+		var delta := now_v - then_v
+		if delta <= 0:
+			continue
+		var who := str(n)
+		var line := ""
+		if who == me:
+			if delta >= 8:
+				line = "You slammed a vault into the Pyramid  +%d" % delta
+			elif delta >= 5:
+				line = "You dropped a cargo crate  +%d" % delta
+			else:
+				line = "You charged the Pyramid  +%d" % delta
+		else:
+			if delta >= 8:
+				line = "VAULT HAUL — %s slammed +%d into the Pyramid!" % [who, delta]
+			elif delta >= 5:
+				line = "%s dropped a cargo crate  +%d" % [who, delta]
+			else:
+				line = "+%d  %s charged the Pyramid!" % [delta, who]
+		city_event.emit("deposit", line)
+	if stage > prev_stage:
+		var flavor := {
+			2: "STAGE 2 UNLOCKED — BBQ SMOKERS ONLINE!",
+			3: "STAGE 3 UNLOCKED — HEAVY HAUL & AUTOPILOT!",
+			4: "STAGE 4 UNLOCKED — TAKE THE CITY!",
+			5: "STAGE 5 — MOTHERSHIP ONLINE! OVERDRIVE READY!",
+		}
+		city_event.emit("stage", str(flavor.get(stage, "STAGE %d UNLOCKED!" % stage)))
+	for mark in [40, 100, 140, 250, 325, 500, 600, 750, 875, 900]:
+		if prev_charge < mark and charge >= mark and charge < RunDefs.CHARGE_CAP:
+			var msg := ""
+			match mark:
+				40:
+					msg = "Halfway to Stage 2 — Pitmasters"
+				100:
+					msg = "100 CHARGE — the Beacon is waking up!"
+				140:
+					msg = "Halfway to Stage 3 — Heavy Haul"
+				250:
+					msg = "250 CHARGE — Midtown can feel it"
+				325:
+					msg = "Halfway to Stage 4 — City Takeover"
+				500:
+					msg = "500 CHARGE — the Pyramid is humming"
+				600:
+					msg = "Halfway to Stage 5 — Mothership Online"
+				750:
+					msg = "750 CHARGE — Overdrive is close"
+				875:
+					msg = "Halfway to Blastoff — 1000 is in sight"
+				900:
+					msg = "900 CHARGE — one last haul to Blastoff"
+			if not msg.is_empty():
+				city_event.emit("milestone", msg)
+	if prev_status != "blastoff" and status == "blastoff":
+		city_event.emit("blastoff", "BLASTOFF — Beacon 1000 / 1000. The mothership is here!")
+
+
 func blastoff_summary() -> Dictionary:
 	var deposits := deposit_by_player.duplicate()
 	var deaths := death_by_player.duplicate()
@@ -444,6 +597,8 @@ func _apply_local_charge(amount: int, source: String, actor_name: String, stunt_
 		applied = amount * RunDefs.OVERDRIVE_DEPOSIT_MULT
 	var prev_charge := charge
 	var prev_stage := stage
+	var prev_status := status
+	var prev_deposits := deposit_by_player.duplicate()
 	charge = mini(RunDefs.CHARGE_CAP, charge + maxi(0, applied))
 	stage = RunDefs.stage_for_charge(charge)
 	if source == "deposit" and not actor_name.is_empty():
@@ -465,6 +620,7 @@ func _apply_local_charge(amount: int, source: String, actor_name: String, stunt_
 		GameState.show_toast(MemphisLines.stage_up(stage))
 		GameSfx.play("stageup")
 		stage_changed.emit(stage, prev_stage)
+	_broadcast_run_activity(prev_charge, prev_stage, prev_deposits, prev_status)
 	run_updated.emit(last_row)
 	return {"ok": true, "applied": applied, "charge": charge, "stage": stage, "status": status, "blastoff": blastoff, "already_done": false}
 

@@ -190,6 +190,8 @@ If a stunt RPC would push the meter over 1000, charge is clamped to 1000 and Bla
 
 Activating Overdrive is itself an RPC (`add_pyramid_charge` with `p_amount = 0`, `p_source = 'overdrive'`). If Overdrive is already active, the call is a no-op. It does not add free charge.
 
+**As built (`build 2026-12-01c` co-op HUD & finale):** the live city feed and Run scoreboard are derived from the existing `pyramid_runs` row (`deposit_by_player`, `started_at`, `stage`, `status`) — no new migration. The Beacon bar shows a next-milestone cue. The Pyramid beam, rings, and Stage 5 shockwaves escalate visually; sky/fog accents are color-only so Compatibility lighting stays calibrated. Blastoff is a celebratory flare + fireworks + recap (duration, MVP / top contributors, **Start New Run**), and a new run must clear every piece of that spectacle.
+
 ## Supabase schema & sync
 
 New file (implementation pass, not this commit): `supabase/migration-pyramid-runs.sql`. Follow the voice of `migration-announcements.sql`: purpose comment, graceful-degradation contract, `create table if not exists`, enable RLS, `*_temp_*` policy names, prototype-temporary write policies.

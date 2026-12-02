@@ -63,6 +63,9 @@ func play(kind: String) -> void:
 		"deposit":
 			samples = _deposit()
 			volume = -5.0
+		"blastoff":
+			samples = _blastoff()
+			volume = -4.0
 		_:
 			return
 	_play_samples(samples, volume)
@@ -216,6 +219,20 @@ func _error() -> PackedFloat32Array:
 		var t := float(i) / float(MIX_RATE)
 		var e := _env(t, 0.004, 0.07, 0.1)
 		out[i] = (_sq(t, 130.0) * 0.28 + _sq(t, 146.0) * 0.2) * e
+	return out
+
+
+func _blastoff() -> PackedFloat32Array:
+	# Longer triumphant fanfare: rising fifths into a bright major chord.
+	var out := _alloc(1.15)
+	for i in out.size():
+		var t := float(i) / float(MIX_RATE)
+		var e := _env(t, 0.02, 0.45, 0.45)
+		var climb := 392.0 + 220.0 * clampf(t / 0.35, 0.0, 1.0)
+		var bass := _sin(t, climb) * 0.18 * e
+		var chord := (_sin(t, 523.25) + _sin(t, 659.25) * 0.9 + _sin(t, 783.99) * 0.75 + _sin(t, 1046.5) * 0.4) * 0.2 * e
+		var sparkle := _sin(t, 1568.0) * 0.1 * _env(t, 0.05, 0.2, 0.5)
+		out[i] = bass + chord + sparkle
 	return out
 
 

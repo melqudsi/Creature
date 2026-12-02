@@ -1,5 +1,6 @@
 extends Control
-## Shared Beacon Charge bar, stage hint, Overdrive indicator, and Blastoff recap.
+## Shared Beacon Charge bar, stage hint, city activity feed, run scoreboard,
+## Overdrive indicator, and Blastoff recap.
 
 @onready var _bar: ProgressBar = $ChargeBar
 @onready var _label: Label = $ChargeLabel
@@ -10,6 +11,18 @@ extends Control
 @onready var _new_run_btn: Button = $RecapPanel/Margin/VBox/NewRunButton
 
 var _reset_busy := false
+var _milestone: Label
+var _stats_btn: Button
+var _stats_panel: PanelContainer
+var _stats_body: Label
+var _feed_box: VBoxContainer
+var _feed_lines: Array = []
+var _bar_flash_tween: Tween
+var _streak := 0
+var _streak_until_msec := 0
+var _hype_pulse := 0.0
+const FEED_MAX := 4
+const FEED_LIFE := 6.5
 
 
 func _ready() -> void:
@@ -17,24 +30,18 @@ func _ready() -> void:
 	visible = false
 	if _recap:
 		_recap.visible = false
+		_recap.z_index = 60
+		_style_recap()
 	if _new_run_btn:
 		_new_run_btn.pressed.connect(_on_new_run_pressed)
 		_new_run_btn.focus_mode = Control.FOCUS_NONE
+		_new_run_btn.custom_minimum_size.y = 52
 	if _bar:
 		_bar.min_value = 0
 		_bar.max_value = RunDefs.CHARGE_CAP
 		_bar.show_percentage = false
 		_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var fill := StyleBoxFlat.new()
-		fill.bg_color = Color(0.95, 0.72, 0.18, 0.95)
-		fill.set_corner_radius_all(6)
-		_bar.add_theme_stylebox_override("fill", fill)
-		var bg := StyleBoxFlat.new()
-		bg.bg_color = Color(0.06, 0.08, 0.12, 0.82)
-		bg.set_corner_radius_all(6)
-		bg.set_border_width_all(1)
-		bg.border_color = Color(0.95, 0.82, 0.35, 0.7)
-		_bar.add_theme_stylebox_override("background", bg)
+		_apply_bar_style(Color(0.95, 0.72, 0.18, 0.95))
 	for n in [_label, _goal, _overdrive]:
 		if n:
 			n.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -46,24 +53,48 @@ func _ready() -> void:
 		_label.add_theme_color_override("font_color", Color(1, 1, 1))
 		_label.add_theme_color_override("font_outline_color", Color(0.05, 0.05, 0.08, 0.9))
 		_label.add_theme_constant_override("outline_size", 4)
+	_build_milestone()
+	_build_stats()
+	_build_feed()
+	_layout_hud()
+	resized.connect(_layout_hud)
 	RunManager.run_updated.connect(_on_run_updated)
 	RunManager.blastoff_started.connect(_on_blastoff)
 	RunManager.run_reset.connect(_on_run_reset)
+	RunManager.charge_changed.connect(_on_charge_changed)
+	if RunManager.has_signal("city_event"):
+		RunManager.city_event.connect(_on_city_event)
+	if RunManager.has_signal("stunt_landed"):
+		RunManager.stunt_landed.connect(_on_stunt_landed)
+	GameState.deposit_burst_requested.connect(_on_local_deposit)
 	_refresh()
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if not visible:
 		return
 	_refresh_overdrive()
+	_hype_pulse += delta
 	if _goal and RunManager.is_available() and not RunManager.is_blastoff():
 		var obj_txt := RunManager.current_objective_text()
 		if not obj_txt.is_empty() and _goal.text != obj_txt:
 			_goal.text = obj_txt
+	_refresh_milestone()
+	_tick_feed(delta)
+	if _stats_panel and _stats_panel.visible:
+		_refresh_stats_panel()
+	# Stage 5 / Overdrive / Blastoff: subtle gold pulse on the charge bar fill.
+	if _bar and RunManager.is_available() and (RunManager.stage >= 5 or RunManager.is_blastoff()):
+		var pulse := 0.5 + 0.5 * sin(_hype_pulse * (4.0 if RunManager.is_overdrive_active() or RunManager.is_blastoff() else 2.2))
+		_apply_bar_style(Color(0.95, 0.72, 0.18, 0.95).lerp(Color(1.0, 0.95, 0.55, 1.0), pulse * 0.55))
 
 
 func consumes_pointer_at(screen_pos: Vector2) -> bool:
 	if _recap and _recap.visible and _recap.get_global_rect().has_point(screen_pos):
+		return true
+	if _stats_btn and _stats_btn.visible and _stats_btn.get_global_rect().has_point(screen_pos):
+		return true
+	if _stats_panel and _stats_panel.visible and _stats_panel.get_global_rect().has_point(screen_pos):
 		return true
 	return false
 
@@ -75,6 +106,7 @@ func _on_run_updated(_row: Dictionary) -> void:
 func _on_blastoff(_row: Dictionary) -> void:
 	_refresh()
 	_show_recap()
+	GameSfx.play("blastoff")
 	var wm := GameState.world_map
 	if wm and is_instance_valid(wm) and wm.has_method("play_blastoff_fx"):
 		wm.play_blastoff_fx()
@@ -83,7 +115,38 @@ func _on_blastoff(_row: Dictionary) -> void:
 func _on_run_reset(_row: Dictionary) -> void:
 	if _recap:
 		_recap.visible = false
+	_streak = 0
+	_clear_feed()
+	if _stats_panel:
+		_stats_panel.visible = false
+	_apply_bar_style(Color(0.95, 0.72, 0.18, 0.95))
 	_refresh()
+
+
+func _on_charge_changed(charge: int, previous: int) -> void:
+	if charge > previous:
+		_pulse_charge_bar()
+	_refresh()
+
+
+func _on_city_event(kind: String, text: String) -> void:
+	_push_feed(text, kind)
+
+
+func _on_stunt_landed(_key: String, actor: String, bonus: int) -> void:
+	var who := actor if not actor.is_empty() else "Someone"
+	_push_feed("%s landed a stunt  +%d" % [who, bonus], "stunt")
+
+
+func _on_local_deposit(_pos: Vector3, amount: int) -> void:
+	var now := Time.get_ticks_msec()
+	if now <= _streak_until_msec:
+		_streak += 1
+	else:
+		_streak = 1
+	_streak_until_msec = now + 8000
+	if _streak >= 2:
+		_push_feed("HAUL STREAK x%d  +%d" % [_streak, amount], "deposit")
 
 
 func _refresh() -> void:
@@ -91,13 +154,20 @@ func _refresh() -> void:
 	if not visible:
 		if _recap:
 			_recap.visible = false
+		if _stats_panel:
+			_stats_panel.visible = false
 		return
 	if _bar:
-		_bar.value = RunManager.charge
+		var target := float(RunManager.charge)
+		if absf(_bar.value - target) > 0.05:
+			var tw := create_tween()
+			tw.tween_property(_bar, "value", target, 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		else:
+			_bar.value = target
 	if _label:
 		var stage_txt := "Stage %d — %s" % [RunManager.stage, RunDefs.stage_name(RunManager.stage)]
 		if RunManager.is_blastoff():
-			stage_txt = "Blastoff"
+			stage_txt = "BLASTOFF"
 		var suffix := "  (local)" if RunManager.local_mode else ""
 		_label.text = "Beacon Charge  %d / %d    %s%s" % [RunManager.charge, RunDefs.CHARGE_CAP, stage_txt, suffix]
 	if _goal:
@@ -105,16 +175,25 @@ func _refresh() -> void:
 		if not obj_txt.is_empty():
 			_goal.text = obj_txt
 		else:
-			var next := RunDefs.next_threshold(RunManager.charge)
-			if next >= RunDefs.CHARGE_CAP:
-				_goal.text = "Next unlock at 1000 — Blastoff"
-			else:
-				_goal.text = "Next unlock at %d — Stage %d %s" % [
-					next, mini(RunManager.stage + 1, 5), RunDefs.stage_name(mini(RunManager.stage + 1, 5))
-				]
+			_goal.text = RunManager.next_milestone_cue() if RunManager.has_method("next_milestone_cue") else ""
+	_refresh_milestone()
 	if RunManager.is_blastoff() and _recap and not _recap.visible:
 		_show_recap()
 	_refresh_overdrive()
+	if _stats_panel and _stats_panel.visible:
+		_refresh_stats_panel()
+
+
+func _refresh_milestone() -> void:
+	if _milestone == null:
+		return
+	if not RunManager.is_available() or RunManager.is_blastoff():
+		_milestone.visible = false
+		return
+	var cue := RunManager.next_milestone_cue() if RunManager.has_method("next_milestone_cue") else ""
+	_milestone.visible = not cue.is_empty()
+	if not cue.is_empty():
+		_milestone.text = cue
 
 
 func _refresh_overdrive() -> void:
@@ -125,7 +204,7 @@ func _refresh_overdrive() -> void:
 		return
 	if RunManager.is_overdrive_active():
 		_overdrive.visible = true
-		_overdrive.text = "OVERDRIVE  %.0fs  —  deposits 2×" % RunManager.overdrive_remaining()
+		_overdrive.text = "OVERDRIVE  %.0fs  —  deposits 2x" % RunManager.overdrive_remaining()
 	else:
 		_overdrive.visible = false
 
@@ -133,24 +212,34 @@ func _refresh_overdrive() -> void:
 func _show_recap() -> void:
 	if not _recap:
 		return
+	if _stats_panel:
+		_stats_panel.visible = false
 	var s: Dictionary = RunManager.blastoff_summary()
 	var lines: PackedStringArray = PackedStringArray()
-	lines.append("BLASTOFF — Run #%d" % int(s.get("run_number", 1)))
+	lines.append("BLASTOFF  —  Run #%d" % int(s.get("run_number", 1)))
+	var elapsed := 0
+	if RunManager.has_method("run_elapsed_sec"):
+		elapsed = RunManager.run_elapsed_sec()
+	if elapsed > 0:
+		lines.append("Run time  %s" % _fmt_duration(elapsed))
 	lines.append("Beacon charged to 1000. The mothership is here.")
-	var mvp := str(s.get("mvp", ""))
-	if not mvp.is_empty() and int(s.get("mvp_charge", 0)) > 0:
-		lines.append("Most charge deposited: %s (%d)" % [mvp, int(s.get("mvp_charge", 0))])
+	var ranked: Array = RunManager.contributors_ranked() if RunManager.has_method("contributors_ranked") else []
+	if ranked.is_empty():
+		lines.append("Contributors: nobody banked charge this run.")
 	else:
-		lines.append("Most charge deposited: nobody this run.")
+		lines.append("Top contributors:")
+		var i := 0
+		for row in ranked:
+			i += 1
+			if i > 5:
+				break
+			var crown := "  MVP" if i == 1 else ""
+			lines.append("  %d. %s   %d  (%d%%%s)" % [i, str(row["name"]), int(row["charge"]), int(row["pct"]), crown])
 	var unlucky := str(s.get("unlucky", ""))
 	if not unlucky.is_empty() and int(s.get("unlucky_deaths", 0)) > 0:
 		lines.append("Most deaths: %s (%d)" % [unlucky, int(s.get("unlucky_deaths", 0))])
-	else:
-		lines.append("Most deaths: nobody died. Suspicious.")
 	var stunts: Array = s.get("stunts", [])
-	if stunts.is_empty():
-		lines.append("Stunts: none landed this run.")
-	else:
+	if not stunts.is_empty():
 		lines.append("Stunts:")
 		for line in stunts:
 			lines.append("  • %s" % str(line))
@@ -169,3 +258,333 @@ func _on_new_run_pressed() -> void:
 		GameState.show_toast(MemphisLines.new_run())
 	else:
 		GameState.show_toast("Couldn't start a new run — try again.")
+
+
+func _build_milestone() -> void:
+	_milestone = Label.new()
+	_milestone.name = "MilestoneCue"
+	_milestone.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_milestone.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_milestone.add_theme_font_size_override("font_size", 13)
+	_milestone.add_theme_color_override("font_color", Color(1.0, 0.86, 0.35))
+	_milestone.add_theme_color_override("font_outline_color", Color(0.04, 0.04, 0.07, 0.95))
+	_milestone.add_theme_constant_override("outline_size", 6)
+	add_child(_milestone)
+
+
+func _build_stats() -> void:
+	_stats_btn = Button.new()
+	_stats_btn.name = "RunStatsButton"
+	_stats_btn.text = "Run"
+	_stats_btn.focus_mode = Control.FOCUS_NONE
+	_stats_btn.z_index = 12
+	_stats_btn.custom_minimum_size = Vector2(72, 32)
+	_stats_btn.add_theme_font_size_override("font_size", 14)
+	_style_chip(_stats_btn)
+	_stats_btn.pressed.connect(_toggle_stats)
+	add_child(_stats_btn)
+	_stats_panel = PanelContainer.new()
+	_stats_panel.name = "RunStatsPanel"
+	_stats_panel.visible = false
+	_stats_panel.z_index = 20
+	var st := StyleBoxFlat.new()
+	st.bg_color = Color(0.04, 0.06, 0.10, 0.94)
+	st.border_color = Color(0.95, 0.82, 0.35, 0.85)
+	st.set_border_width_all(2)
+	st.set_corner_radius_all(10)
+	st.content_margin_left = 12
+	st.content_margin_right = 12
+	st.content_margin_top = 10
+	st.content_margin_bottom = 10
+	_stats_panel.add_theme_stylebox_override("panel", st)
+	_stats_body = Label.new()
+	_stats_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_stats_body.add_theme_font_size_override("font_size", 14)
+	_stats_body.add_theme_color_override("font_color", Color(0.96, 0.94, 0.88))
+	_stats_body.add_theme_color_override("font_outline_color", Color(0.02, 0.03, 0.05, 0.9))
+	_stats_body.add_theme_constant_override("outline_size", 3)
+	_stats_panel.add_child(_stats_body)
+	add_child(_stats_panel)
+
+
+func _build_feed() -> void:
+	_feed_box = VBoxContainer.new()
+	_feed_box.name = "CityFeed"
+	_feed_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_feed_box.z_index = 6
+	_feed_box.add_theme_constant_override("separation", 3)
+	add_child(_feed_box)
+
+
+func _layout_hud() -> void:
+	var vis := get_viewport_rect().size
+	var vw := vis.x if vis.x > 1.0 else (size.x if size.x > 1.0 else 1280.0)
+	var vh := vis.y if vis.y > 1.0 else (size.y if size.y > 1.0 else 720.0)
+	# canvas_items + expand keeps a wide viewport even in a tall phone window,
+	# so detect portrait by aspect, not just width.
+	var narrow := vw < 720.0 or vh > vw * 1.15
+	var bar_half := minf(220.0, maxf(140.0, (vw - 28.0) * 0.5))
+	if narrow:
+		bar_half = minf(200.0, maxf(130.0, (vw - 36.0) * 0.5 - 8.0))
+	if _bar:
+		_bar.anchor_left = 0.5
+		_bar.anchor_right = 0.5
+		_bar.offset_left = -bar_half
+		_bar.offset_right = bar_half
+		_bar.offset_top = 80.0
+		_bar.offset_bottom = 104.0
+	if _label:
+		_label.anchor_left = 0.5
+		_label.anchor_right = 0.5
+		_label.offset_left = -bar_half
+		_label.offset_right = bar_half
+		_label.offset_top = 80.0
+		_label.offset_bottom = 104.0
+	if _milestone:
+		_milestone.anchor_left = 0.5
+		_milestone.anchor_right = 0.5
+		_milestone.offset_left = -bar_half - 20.0
+		_milestone.offset_right = bar_half + 20.0
+		_milestone.offset_top = 104.0
+		_milestone.offset_bottom = 122.0
+	if _goal:
+		_goal.anchor_left = 0.5
+		_goal.anchor_right = 0.5
+		_goal.offset_left = -minf(260.0, bar_half + 40.0)
+		_goal.offset_right = minf(260.0, bar_half + 40.0)
+		_goal.offset_top = 122.0
+		_goal.offset_bottom = 146.0
+	if _overdrive:
+		_overdrive.anchor_left = 0.5
+		_overdrive.anchor_right = 0.5
+		_overdrive.offset_left = -200.0
+		_overdrive.offset_right = 200.0
+		_overdrive.offset_top = 148.0
+		_overdrive.offset_bottom = 168.0
+	# Run stats chip sits to the right of the bar when there's room, else under it.
+	if _stats_btn:
+		_stats_btn.anchor_left = 0.5
+		_stats_btn.anchor_top = 0.0
+		_stats_btn.anchor_right = 0.5
+		_stats_btn.anchor_bottom = 0.0
+		if not narrow:
+			_stats_btn.offset_left = bar_half + 8.0
+			_stats_btn.offset_right = bar_half + 86.0
+			_stats_btn.offset_top = 82.0
+			_stats_btn.offset_bottom = 114.0
+		else:
+			# Park the chip on the left so it does not cover the Overdrive line.
+			_stats_btn.offset_left = -bar_half
+			_stats_btn.offset_right = -bar_half + 72.0
+			_stats_btn.offset_top = 148.0
+			_stats_btn.offset_bottom = 178.0
+	if _stats_panel:
+		_stats_panel.anchor_left = 0.5
+		_stats_panel.anchor_top = 0.0
+		_stats_panel.anchor_right = 0.5
+		_stats_panel.anchor_bottom = 0.0
+		_stats_panel.offset_left = -minf(180.0, vw * 0.45)
+		_stats_panel.offset_right = minf(180.0, vw * 0.45)
+		_stats_panel.offset_top = 184.0
+		_stats_panel.offset_bottom = 184.0 + 200.0
+	if _recap:
+		# Keep the recap card fully on-screen in portrait (390px) and desktop.
+		var half_w := minf(240.0, maxf(150.0, vw * 0.5 - 12.0))
+		var half_h := minf(200.0, maxf(168.0, vh * 0.36))
+		_recap.offset_left = -half_w
+		_recap.offset_right = half_w
+		_recap.offset_top = -half_h
+		_recap.offset_bottom = half_h
+	# City feed: left column below the menu / charge cluster, never on the bar.
+	if _feed_box:
+		_feed_box.anchor_left = 0.0
+		_feed_box.anchor_top = 0.0
+		_feed_box.anchor_right = 0.0
+		_feed_box.anchor_bottom = 0.0
+		_feed_box.offset_left = 12.0
+		_feed_box.offset_top = 186.0
+		_feed_box.offset_right = minf(320.0, maxf(200.0, vw * 0.42))
+		_feed_box.offset_bottom = 360.0
+
+
+func _toggle_stats() -> void:
+	GameState.note_player_input()
+	if _stats_panel == null:
+		return
+	_stats_panel.visible = not _stats_panel.visible
+	if _stats_panel.visible:
+		_refresh_stats_panel()
+
+
+func _refresh_stats_panel() -> void:
+	if _stats_body == null:
+		return
+	var lines: PackedStringArray = PackedStringArray()
+	var elapsed := RunManager.run_elapsed_sec() if RunManager.has_method("run_elapsed_sec") else 0
+	var stage_txt := "Blastoff" if RunManager.is_blastoff() else "Stage %d — %s" % [RunManager.stage, RunDefs.stage_name(RunManager.stage)]
+	lines.append("Run #%d   %s" % [RunManager.run_number, stage_txt])
+	if elapsed > 0:
+		lines.append("Time  %s    Charge  %d / %d" % [_fmt_duration(elapsed), RunManager.charge, RunDefs.CHARGE_CAP])
+	else:
+		lines.append("Charge  %d / %d" % [RunManager.charge, RunDefs.CHARGE_CAP])
+	var cue := RunManager.next_milestone_cue() if RunManager.has_method("next_milestone_cue") else ""
+	if not cue.is_empty() and not RunManager.is_blastoff():
+		lines.append(cue)
+	lines.append("")
+	var ranked: Array = RunManager.contributors_ranked() if RunManager.has_method("contributors_ranked") else []
+	if ranked.is_empty():
+		lines.append("No deposits yet. Be the first.")
+	else:
+		lines.append("Contributors")
+		var i := 0
+		for row in ranked:
+			i += 1
+			if i > 8:
+				break
+			var crown := "  MVP" if i == 1 else ""
+			lines.append("%d.  %s    %d  (%d%%%s)" % [i, str(row["name"]), int(row["charge"]), int(row["pct"]), crown])
+	_stats_body.text = "\n".join(lines)
+
+
+func _push_feed(text: String, kind: String = "") -> void:
+	if text.strip_edges().is_empty() or _feed_box == null:
+		return
+	while _feed_lines.size() >= FEED_MAX:
+		var old: Dictionary = _feed_lines.pop_front()
+		var n: Control = old.get("node")
+		if n and is_instance_valid(n):
+			n.queue_free()
+	var row := PanelContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var st := StyleBoxFlat.new()
+	st.bg_color = Color(0.04, 0.06, 0.10, 0.82)
+	st.set_corner_radius_all(8)
+	st.content_margin_left = 8
+	st.content_margin_right = 8
+	st.content_margin_top = 3
+	st.content_margin_bottom = 3
+	st.set_border_width_all(1)
+	st.border_color = _feed_color(kind)
+	row.add_theme_stylebox_override("panel", st)
+	var lab := Label.new()
+	lab.text = text
+	lab.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lab.add_theme_font_size_override("font_size", 13)
+	lab.add_theme_color_override("font_color", Color(0.96, 0.95, 0.88))
+	lab.add_theme_color_override("font_outline_color", Color(0.02, 0.03, 0.05, 0.95))
+	lab.add_theme_constant_override("outline_size", 4)
+	lab.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(lab)
+	_feed_box.add_child(row)
+	_feed_lines.append({"node": row, "age": 0.0})
+
+
+func _tick_feed(delta: float) -> void:
+	var keep: Array = []
+	for item in _feed_lines:
+		item["age"] = float(item["age"]) + delta
+		var n: Control = item.get("node")
+		if n and is_instance_valid(n):
+			var a := 1.0
+			if float(item["age"]) > FEED_LIFE - 1.2:
+				a = clampf((FEED_LIFE - float(item["age"])) / 1.2, 0.0, 1.0)
+			n.modulate.a = a
+		if float(item["age"]) < FEED_LIFE and n and is_instance_valid(n):
+			keep.append(item)
+		elif n and is_instance_valid(n):
+			n.queue_free()
+	_feed_lines = keep
+
+
+func _clear_feed() -> void:
+	for item in _feed_lines:
+		var n: Control = item.get("node")
+		if n and is_instance_valid(n):
+			n.queue_free()
+	_feed_lines.clear()
+
+
+func _feed_color(kind: String) -> Color:
+	match kind:
+		"stage":
+			return Color(1.0, 0.82, 0.25, 0.9)
+		"milestone":
+			return Color(0.55, 0.9, 1.0, 0.9)
+		"blastoff":
+			return Color(1.0, 0.92, 0.45, 1.0)
+		"stunt":
+			return Color(1.0, 0.45, 0.7, 0.85)
+		_:
+			return Color(0.4, 0.85, 0.55, 0.85)
+
+
+func _pulse_charge_bar() -> void:
+	if _bar == null:
+		return
+	if _bar_flash_tween and _bar_flash_tween.is_running():
+		_bar_flash_tween.kill()
+	_apply_bar_style(Color(1.0, 0.96, 0.55, 1.0))
+	_bar_flash_tween = create_tween()
+	_bar_flash_tween.tween_callback(_apply_bar_style.bind(Color(0.95, 0.72, 0.18, 0.95))).set_delay(0.22)
+
+
+func _apply_bar_style(fill_color: Color) -> void:
+	if _bar == null:
+		return
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = fill_color
+	fill.set_corner_radius_all(6)
+	_bar.add_theme_stylebox_override("fill", fill)
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = Color(0.06, 0.08, 0.12, 0.82)
+	bg.set_corner_radius_all(6)
+	bg.set_border_width_all(1)
+	bg.border_color = Color(0.95, 0.82, 0.35, 0.7)
+	_bar.add_theme_stylebox_override("background", bg)
+
+
+func _style_chip(btn: Button) -> void:
+	var n := StyleBoxFlat.new()
+	n.bg_color = Color(0.06, 0.08, 0.12, 0.92)
+	n.border_color = Color(0.95, 0.82, 0.35, 0.85)
+	n.set_border_width_all(1)
+	n.set_corner_radius_all(8)
+	n.content_margin_left = 10
+	n.content_margin_right = 10
+	btn.add_theme_stylebox_override("normal", n)
+	var h := n.duplicate()
+	h.bg_color = Color(0.16, 0.14, 0.08, 0.95)
+	btn.add_theme_stylebox_override("hover", h)
+	btn.add_theme_stylebox_override("pressed", h)
+	btn.add_theme_color_override("font_color", Color(1.0, 0.9, 0.55))
+
+
+func _style_recap() -> void:
+	var st := StyleBoxFlat.new()
+	st.bg_color = Color(0.03, 0.04, 0.08, 0.96)
+	st.border_color = Color(1.0, 0.86, 0.35, 0.95)
+	st.set_border_width_all(2)
+	st.set_corner_radius_all(14)
+	_recap.add_theme_stylebox_override("panel", st)
+	if _recap_body:
+		_recap_body.add_theme_font_size_override("font_size", 16)
+		_recap_body.add_theme_color_override("font_color", Color(0.96, 0.94, 0.86))
+
+
+func _fmt_duration(sec: int) -> String:
+	var s := maxi(0, sec)
+	var m := s / 60
+	var r := s % 60
+	if m >= 60:
+		return "%dh %02dm" % [m / 60, m % 60]
+	return "%d:%02d" % [m, r]
+
+
+## Playtest-only: show the recap card with live (or empty) stats, no server write.
+func preview_recap_for_playtest() -> void:
+	_show_recap()
+
+
+func hide_recap_for_playtest() -> void:
+	if _recap:
+		_recap.visible = false

@@ -169,15 +169,20 @@ html {
 
 #build-stamp {
 	position: fixed;
-	right: 6px;
-	bottom: 4px;
+	right: 8px;
+	bottom: 6px;
 	z-index: 100001;
 	font-family: system-ui, sans-serif;
 	font-size: 0.7rem;
-	color: #78909c;
-	opacity: 0.45;
+	color: #e8eef2;
+	opacity: 0.95;
 	pointer-events: none;
 	user-select: none;
+	background: rgba(8, 12, 16, 0.72);
+	padding: 3px 8px;
+	border-radius: 8px;
+	text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
+	letter-spacing: 0.02em;
 }
 		</style>
 		<script>
@@ -274,11 +279,11 @@ window.CreatureNet = (function () {
 		</div>
 
 		<!-- Build stamp: keep the string in sync with GameConfig.BUILD_ID. -->
-		<div id="build-stamp">build 2026-12-01b</div>
+		<div id="build-stamp">build 2026-12-01c</div>
 
 		<script src="index.js"></script>
 		<script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":false,"executable":"index","experimentalVK":true,"fileSizes":{"index.pck":5051924,"index.wasm":39509339},"focusCanvas":false,"gdextensionLibs":[],"godotPoolSize":4,"serviceWorker":"index.service.worker.js"};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":false,"executable":"index","experimentalVK":true,"fileSizes":{"index.pck":5073860,"index.wasm":39509339},"focusCanvas":false,"gdextensionLibs":[],"godotPoolSize":4,"serviceWorker":"index.service.worker.js"};
 const GODOT_THREADS_ENABLED = false;
 
 // iOS installed-PWA (standalone) launches can report a STALE window.innerWidth /
