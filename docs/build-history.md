@@ -4,7 +4,18 @@ This is the build-by-build record of **Creature**, moved out of `README.md` on 2
 
 **Current rules and setup live in the topic docs** (`docs/gameplay-features.md`, `docs/architecture-networking.md`, `docs/build-deploy-testing.md`, and the rest of the routing table in [`_agent_index.md`](../_agent_index.md)). Later builds supersede earlier slice notes in this file — treat this as history, not the live design.
 
-The current shipped build is **`build 2026-12-02a`**.
+The current shipped build is **`build 2026-12-02b`**.
+
+## Karen SUV, suburban side streets, street-snapped houses, and dense cash (`build 2026-12-02b`)
+
+Ships the suburban density and vehicle upgrade on top of `build 2026-12-02a`, after a fresh live `reset_pyramid_run()` + `world_objects` re-seed (run 4, Stage 1, `$1,000,000` cap):
+
+- **Suburbs-only white Karen SUV** — a new Stage 1 shapeshiftable / drivable form (`karen` / display name **Karen**). Boxy white luxury SUV with tinted glass, silver roof rails, and road speed 3.4 (between the Altima and Charger) plus +1 cash carry. Spawns only in Bartlett, Cordova, Germantown, Collierville, East Memphis, and South Memphis.
+- **86 drivable parked suburban vehicles** — decorative MultiMesh curb cars are gone. The live seed parks real shapeshiftable vehicles on driveways and curbs: 42 Altimas (mostly suburban, plus Dump and Kroger), 16 Karens, 14 Chargers, and 14 Trucks (307 total `world_objects`, under the 1000-row REST cap).
+- **38 new suburban side streets** — residential segments in the same neighborhoods connect into the existing avenues and cul-de-sacs; `MemphisLayout.is_road()` includes them for road-speed bonuses and road-safe respawn.
+- **821 street-snapped A-frame houses with driveways** — lots sit beside the streets, rotated to face the curb, with a concrete driveway slab and the four house styles (ranch, colonial, craftsman, modern).
+- **MultiMesh foliage and street props** — deciduous, evergreen, and magnolia trees, bushes, streetlights, hydrants, benches, mailboxes, fences, and neighborhood signs fill the previously empty green stretches without adding DB rows.
+- **150-stack cash density** — Start New Run seeds 15 stacks per playable region (150 total); clients keep a floor of 150 and a hard cap of 180.
 
 ## $1,000,000 8-stage overhaul, portrait HUD, and populated suburbs (`build 2026-12-02a`)
 

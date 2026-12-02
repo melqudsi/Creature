@@ -4,7 +4,7 @@
 // Incrementing CACHE_VERSION will kick off the install event and force
 // previously cached resources to be updated from the network.
 /** @type {string} */
-const CACHE_VERSION = '1796243433|22108552';
+const CACHE_VERSION = '1796250884|23765196';
 /** @type {string} */
 const CACHE_PREFIX = 'CREATURE-sw-cache-';
 const CACHE_NAME = CACHE_PREFIX + CACHE_VERSION;
