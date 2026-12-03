@@ -4,7 +4,16 @@ This is the build-by-build record of **Creature**, moved out of `README.md` on 2
 
 **Current rules and setup live in the topic docs** (`docs/gameplay-features.md`, `docs/architecture-networking.md`, `docs/build-deploy-testing.md`, and the rest of the routing table in [`_agent_index.md`](../_agent_index.md)). Later builds supersede earlier slice notes in this file — treat this as history, not the live design.
 
-The current shipped build is **`build 2026-12-02b`**.
+The current shipped build is **`build 2026-12-02c`**.
+
+## Spaced suburbs, cleared parked cars, and a Downtown/Midtown skyline (`build 2026-12-02c`)
+
+Ships the spacing, clearance, and skyline pass on top of `build 2026-12-02b`, after a fresh live `reset_pyramid_run()` + `world_objects` re-seed (run 5, Stage 1, `$1,000,000` cap, 307 objects):
+
+- **64% fewer suburban houses (821 → 292)** with big front, side, and back yards and long driveways to the curb, so streets stay driveable and a little empty space is intentional.
+- **Smoother mobile WebGL2** — scene nodes 29,778 → 13,124 (−56%) and MeshInstance3D draw calls 23,933 → 10,664 (−55%), plus shared materials and leaner MultiMesh trees/lights/bushes.
+- **86/86 parked drivables with 1.85-tile clearance** — Altimas, Karens, Chargers, and Trucks sit at the street end of the driveway (or curb), not halfway inside a house, so Become no longer instant-crashes. Kroger lot cars sit well off the store box.
+- **Downtown and Midtown skyline** — 16 reworked varied-height high-rises (glass spire, art deco limestone, brick-and-steel lofts, charcoal-and-gold modern) and 26 low-rise shops with awnings, plus new Beale St, Madison Ave, and Cooper St, with plazas and empty lots left open for sightlines.
 
 ## Karen SUV, suburban side streets, street-snapped houses, and dense cash (`build 2026-12-02b`)
 
