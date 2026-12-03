@@ -24,6 +24,9 @@ const HUMAN := "human"
 
 const DEFAULT_FORM := ALIEN
 
+## Vehicles cruise faster on asphalt than cutting across grass.
+const ROAD_SPEED_MULT := 1.35
+
 ## Money tiers (Slice 2).
 const TIER_STACK := 1
 const TIER_BAG := 2
@@ -122,6 +125,14 @@ static func is_alien(key: String) -> bool:
 static func is_vehicle(key: String) -> bool:
 	var k := kind(key)
 	return k == "vehicle" or k == "mata_bus" or k == "truck"
+
+## Forms that receive the built-in stage on-foot speed as a floor, so becoming
+## a car / cart / animal never slows a Stage 2+ player. Comedy slow forms
+## (tree, house, pothole, propane, smoker, pyramid) keep their own speed.
+static func uses_stage_speed_floor(key: String) -> bool:
+	if is_alien(key) or key == HUMAN or is_vehicle(key):
+		return true
+	return key == SHOPPING_CART or key == BBQ_GRILL or key == MEMPHIS_TIGER or key == MEMPHIS_BEAR
 
 ## Altima and MATA Bus pathfind through other creatures (kills resolve on contact).
 static func ignores_units(key: String) -> bool:

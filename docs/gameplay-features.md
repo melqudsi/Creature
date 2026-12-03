@@ -9,7 +9,7 @@
 
 ## $1,000,000 retune (current)
 
-- **Auto-pickup** cash, vaults (Stage 4+), and FedEx crates (Stage 5+). The Pick Up button is gone; Drop and Steal remain. A top-of-screen `Bag: X/Y` pill pulses when full.
+- **Auto-pickup** cash, vaults (Stage 4+), and FedEx crates (Stage 5+). The Pick Up button is gone; Drop and Steal remain. A top-of-screen `Bag: X/Y` pill pulses when full. Base cash carry is **3 / 5 / 7 / 8 / 10 / 11 / 12 / 14** by stage (strictly increasing), plus Karen +1 and Deep Pockets +2.
 - **No combining** and no new `money_bag` spawns. ATMs burst **4 stage-scaled cash stacks**. Vaults spawn randomly from Stage 4.
 - **No safe houses, house upgrades, or house storage.** Scenery houses remain (BBQ smokers still cook when parked nearby). The walking House form remains, without claim/storage perks. Suburban (and Midtown / North Memphis) houses **snap to streets with a long front-yard driveway** and generous side/back yards (about **292** houses, a ~65% cut from the packed 821-lot layout), using the four A-frame styles (ranch, colonial, craftsman, modern). New residential side streets connect those neighborhoods to the existing avenues. Parked cars sit at the **street end of the driveway** or on the curb, 1.85 tiles clear of house colliders (mostly Altimas, plus Chargers, Trucks, and suburbs-only white **Karen** SUVs). Downtown and Midtown are filled with **4 distinct high-rise styles** at varied heights and **low-rise shops** (awnings, display windows) along Beale, Madison, Cooper, and the existing avenues, with plazas and empty lots left open so driving stays readable and draw calls stay lean.
 - **Death:** carried loot drops at the death tile. Respawn is on that tile, or one tile off a road, with a short traffic shield.
@@ -86,7 +86,7 @@ In the menu → Admin: test-mode tap-to-teleport, pain test, remove all money / 
 | Rule | Value |
 |------|-------|
 | Map | 160×112 tiles (~2:40 walk east-west) |
-| Move speed | 1 tile/sec base; vehicles +35% on roads (`ROAD_SPEED_MULT`) |
+| Move speed | Stage 1 on-foot 1.0 tiles/s (rely on cars). Built-in on-foot floor each stage: 1.0 / 5.2 / 5.8 / 6.4 / 7.0 / 7.6 / 8.2 / 8.8. Stage 2+ outruns standard car cruise. Vehicles +35% on roads (`ROAD_SPEED_MULT`) but never slower than the stage floor. Memphis Hustle +15% and Altima burst stack on top. |
 | Name | Max 10 chars, forced UPPERCASE |
 | Poll interval | 1.5s (`GameConfig.POLL_OTHERS_SEC`) |
 | Idle logout | 40 min (`main.gd::IDLE_LOGOUT_SEC`) |

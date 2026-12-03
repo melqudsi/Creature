@@ -30,7 +30,7 @@ const ALTIMA_BURST_MULT := 2.2
 const ALTIMA_BURST_TIME := 2.0
 const ALTIMA_BURST_COOLDOWN := 6.0
 ## Vehicles drive noticeably faster on asphalt than cutting across grass.
-const ROAD_SPEED_MULT := 1.35
+const ROAD_SPEED_MULT := FormDefs.ROAD_SPEED_MULT
 ## Movement easing: seconds-ish to reach full speed from a stop, and the
 ## distance (tiles) over which we brake into the final destination.
 const MOVE_ACCEL_RATE := 3.0
@@ -666,8 +666,11 @@ func _move_ease(delta: float) -> float:
 	var ease_out := 1.0
 	if not _path.is_empty():
 		var remaining := grid_pos.distance_to(_path[_path.size() - 1])
-		if remaining < MOVE_DECEL_DIST:
-			ease_out = maxf(0.82, remaining / MOVE_DECEL_DIST)
+		# Scale braking distance with speed so Stage 8 on-foot still settles
+		# cleanly on a tapped tile instead of overshooting.
+		var decel := maxf(MOVE_DECEL_DIST, _current_speed() * 0.12)
+		if remaining < decel:
+			ease_out = maxf(0.82, remaining / decel)
 	return minf(_speed_ease, ease_out)
 
 func _has_reached_target() -> bool:
@@ -759,16 +762,12 @@ func _process_remote(delta: float) -> void:
 # ---------------------------------------------------------------------------
 
 func _current_speed() -> float:
-	var mult := FormDefs.speed_mult(form_key)
-	if _burst_t > 0.0:
-		mult *= ALTIMA_BURST_MULT
-	# Asphalt bonus: vehicles cruise faster when actually driving on a road.
-	if FormDefs.is_vehicle(form_key) \
-			and MemphisLayout.is_road(Vector2i(int(floor(grid_pos.x)), int(floor(grid_pos.y)))):
-		mult *= ROAD_SPEED_MULT
-	if RunManager.is_available():
-		mult *= RunManager.move_speed_mult(self)
-	return GameConfig.MOVE_TILES_PER_SEC * mult
+	var stage := RunManager.stage if RunManager.is_available() else 1
+	var on_road := FormDefs.is_vehicle(form_key) \
+			and MemphisLayout.is_road(Vector2i(int(floor(grid_pos.x)), int(floor(grid_pos.y))))
+	var hustle := RunManager.is_available() and RunManager.has_buff("memphis_hustle", self)
+	var burst := ALTIMA_BURST_MULT if _burst_t > 0.0 else 1.0
+	return GameConfig.MOVE_TILES_PER_SEC * RunDefs.effective_move_mult(stage, form_key, on_road, hustle, burst)
 
 ## Drop stale carried entries whose world object was freed (e.g. another client
 ## combined/deleted the shared row). Without this the phantom weight slows the

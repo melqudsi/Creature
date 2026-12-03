@@ -4,7 +4,16 @@ This is the build-by-build record of **Creature**, moved out of `README.md` on 2
 
 **Current rules and setup live in the topic docs** (`docs/gameplay-features.md`, `docs/architecture-networking.md`, `docs/build-deploy-testing.md`, and the rest of the routing table in [`_agent_index.md`](../_agent_index.md)). Later builds supersede earlier slice notes in this file — treat this as history, not the live design.
 
-The current shipped build is **`build 2026-12-02c`**.
+The current shipped build is **`build 2026-12-03a`**.
+
+## Per-stage speed and carry-capacity buffs (`build 2026-12-03a`)
+
+Ships on the current live run (no `world_objects` reset) so mid-run joins pick up the new scaling immediately:
+
+- **Stage 1 on-foot stays 1.0 tiles/s**, so players still rely on becoming parked Altimas, Karens, Chargers, and Trucks (road cruise 4.05 / 4.59 / 5.13 / 4.455).
+- **Stage 2 jumps to 5.2 tiles/s** — as fast or faster than those standard cars, including Charger road cruise (5.13). **Stages 3–8 add +0.6 tiles/s each**, ending at 8.8 in Stage 8. Movement is still waypoint-pathfound with slightly longer braking at high speed, so Stage 8 stays controllable on portrait touch and does not tunnel through collisions.
+- **Cars never slow you down at Stage 2+** — traversal forms (alien, human, vehicles, cart, grill, zoo) use the stage on-foot speed as a floor. Memphis Hustle (+15%) and the Altima burst still stack on top. Comedy slow forms (tree, house, pothole, smoker, pyramid) keep their own speed.
+- **Cash carry is now strictly increasing every stage:** 3 / 5 / 7 / 8 / 10 / 11 / 12 / 14, stacking with Karen +1 and Deep Pockets +2. The `Bag: X/Y` pill, Stats panel, stage-up toast, buff-pick modal, and Help overlay all name the built-in speed and bag bump as soon as the stage changes (including mid-run joins).
 
 ## Spaced suburbs, cleared parked cars, and a Downtown/Midtown skyline (`build 2026-12-02c`)
 

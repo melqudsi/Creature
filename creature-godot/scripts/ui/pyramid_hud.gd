@@ -458,7 +458,7 @@ func _layout_hud() -> void:
 		_stats_panel.offset_left = -12.0 - pw
 		_stats_panel.offset_right = -12.0
 		_stats_panel.offset_top = cluster_bottom
-		_stats_panel.offset_bottom = cluster_bottom + 220.0
+		_stats_panel.offset_bottom = cluster_bottom + 280.0
 	if _recap:
 		# Keep the recap card fully on-screen in portrait (390px) and desktop.
 		var half_w := minf(240.0, maxf(150.0, vw * 0.5 - 12.0))
@@ -505,6 +505,17 @@ func _refresh_stats_panel() -> void:
 	var cue := RunManager.next_milestone_cue() if RunManager.has_method("next_milestone_cue") else ""
 	if not cue.is_empty() and not RunManager.is_blastoff():
 		lines.append(cue)
+	var stg := RunManager.stage if RunManager.is_available() else 1
+	var spd := RunDefs.stage_speed_mult(stg)
+	var bag_cap := RunManager.cash_carry_cap(GameState.player_creature) if RunManager.is_available() else RunDefs.cash_carry_cap(stg)
+	var extras: PackedStringArray = PackedStringArray()
+	if RunManager.is_available() and RunManager.has_buff("memphis_hustle"):
+		extras.append("+15% Hustle")
+	if RunManager.is_available() and RunManager.has_buff("deep_pockets"):
+		extras.append("+2 Deep Pockets")
+	var extra := ("  (" + ", ".join(extras) + ")") if extras.size() > 0 else ""
+	lines.append("On foot  %.1f tiles/s    Bag cap  %d%s" % [spd, bag_cap, extra])
+	lines.append(RunDefs.stage_builtin_blurb(stg))
 	lines.append("")
 	var ranked: Array = RunManager.contributors_ranked() if RunManager.has_method("contributors_ranked") else []
 	if ranked.is_empty():
@@ -700,6 +711,9 @@ func _refresh_bag_pill(from_process: bool = false) -> void:
 
 
 func _on_stage_changed(stage: int, previous: int) -> void:
+	_refresh_bag_pill()
+	if _stats_panel and _stats_panel.visible:
+		_refresh_stats_panel()
 	if stage > previous and stage >= 2:
 		_maybe_show_pending_buff()
 
@@ -777,8 +791,9 @@ func _show_buff_modal(stage_n: int) -> void:
 	title.add_theme_constant_override("outline_size", 6)
 	wrap.add_child(title)
 	var sub := Label.new()
-	sub.text = "Stage %d — %s" % [stage_n, RunDefs.stage_name(stage_n)]
+	sub.text = "Stage %d — %s\n%s" % [stage_n, RunDefs.stage_name(stage_n), RunDefs.stage_builtin_blurb(stage_n)]
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	sub.add_theme_font_size_override("font_size", 14)
 	sub.add_theme_color_override("font_color", Color(0.9, 0.88, 0.8))
 	wrap.add_child(sub)

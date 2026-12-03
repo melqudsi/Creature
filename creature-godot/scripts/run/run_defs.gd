@@ -28,8 +28,8 @@ const CASH_VALUE := {1: 250, 2: 600, 3: 1200, 4: 2500, 5: 4000, 6: 7500, 7: 1200
 const VAULT_VALUE := {1: 0, 2: 0, 3: 0, 4: 12500, 5: 25000, 6: 45000, 7: 75000, 8: 110000}
 const CRATE_VALUE := {1: 0, 2: 0, 3: 0, 4: 0, 5: 35000, 6: 65000, 7: 100000, 8: 150000}
 
-## Base cash carry by stage (Deep Pockets adds +2).
-const CASH_CARRY := {1: 3, 2: 5, 3: 7, 4: 8, 5: 10, 6: 10, 7: 12, 8: 12}
+## Base cash carry by stage (strictly increasing). Deep Pockets adds +2; Karen adds +1.
+const CASH_CARRY := {1: 3, 2: 5, 3: 7, 4: 8, 5: 10, 6: 11, 7: 12, 8: 14}
 ## Base vault carry by stage (0 until Stage 4). Heavy Lifter adds +1.
 ## Truck/Bus can raise this further — see vault_carry_cap().
 const VAULT_CARRY := {1: 0, 2: 0, 3: 0, 4: 1, 5: 2, 6: 2, 7: 3, 8: 3}
@@ -154,6 +154,13 @@ const MONEY_PER_REGION_FLOOR := 6
 const VAULT_WORLD_FLOOR := {1: 0, 2: 0, 3: 0, 4: 10, 5: 12, 6: 14, 7: 16, 8: 16}
 const VAULT_WORLD_CAP := {1: 0, 2: 0, 3: 0, 4: 16, 5: 18, 6: 20, 7: 22, 8: 22}
 
+## Built-in on-foot speed by stage (tiles/sec at MOVE_TILES_PER_SEC = 1.0).
+## Stage 1 stays at the modest alien 1.0 so players rely on cars. Stage 2 jumps
+## to 5.2 — as fast or faster than standard car cruise (Altima 4.05, Karen 4.59,
+## Truck 4.455, Charger 5.13 on-road). Stages 3-8 add a clear +0.6 each, ending
+## at 8.8 (still waypoint-pathfound, so it does not tunnel through collisions).
+const STAGE_SPEED_MULT := {1: 1.0, 2: 5.2, 3: 5.8, 4: 6.4, 5: 7.0, 6: 7.6, 7: 8.2, 8: 8.8}
+
 const SPAWN_PROTECT_SEC := 2.0
 const ROAD_RUNNER_PROTECT_SEC := 3.0
 const ROAD_RUNNER_TIMER_MULT := 0.6
@@ -233,6 +240,48 @@ static func charge_for_type(type_key: String, stage: int = 1) -> int:
 
 static func cash_carry_cap(stage: int) -> int:
 	return int(CASH_CARRY.get(clampi(stage, 1, 8), 3))
+
+
+static func stage_speed_mult(stage: int) -> float:
+	return float(STAGE_SPEED_MULT.get(clampi(stage, 1, 8), 1.0))
+
+
+## Composed movement multiplier in tiles/sec (GameConfig.MOVE_TILES_PER_SEC = 1).
+## Traversal forms use the stage on-foot speed as a floor so becoming a car
+## never slows a Stage 2+ player. Memphis Hustle and an Altima burst stack
+## on top. Comedy slow forms keep their own speed.
+static func effective_move_mult(stage: int, form_key: String, on_road: bool = false, hustle: bool = false, burst_mult: float = 1.0) -> float:
+	var form := FormDefs.speed_mult(form_key)
+	if burst_mult > 1.0:
+		form *= burst_mult
+	if on_road and FormDefs.is_vehicle(form_key):
+		form *= FormDefs.ROAD_SPEED_MULT
+	if FormDefs.uses_stage_speed_floor(form_key):
+		form = maxf(form, stage_speed_mult(stage))
+	if hustle:
+		form *= HUSTLE_SPEED_MULT
+	return form
+
+
+## One-line stage-up / Stats / buff-modal copy for the built-in bonuses.
+static func stage_builtin_blurb(stage: int) -> String:
+	var s := clampi(stage, 1, 8)
+	var spd := stage_speed_mult(s)
+	var bag := cash_carry_cap(s)
+	if s <= 1:
+		return "On foot you're still slow — Become a car to get around. Bag holds %d cash." % bag
+	if s == 2:
+		return "Built-in: on-foot speed %.1f (you outrun the cars) · bag holds %d cash." % [spd, bag]
+	return "Built-in: on-foot speed %.1f · bag holds %d cash." % [spd, bag]
+
+
+static func cash_carry_cap_with_bonuses(stage: int, karen: bool = false, deep_pockets: bool = false) -> int:
+	var cap := cash_carry_cap(stage)
+	if karen:
+		cap += 1
+	if deep_pockets:
+		cap += 2
+	return cap
 
 
 static func base_vault_carry(stage: int) -> int:

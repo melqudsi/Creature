@@ -17,22 +17,24 @@ This section is the source of truth for the retune. Older 1,000-charge / 5-stage
 
 **Stages (thresholds inclusive of the next cut):**
 
-| Stage | Name | Charge range | Cash | Vault | Crate | Base carry | Unlocks |
-|---|---|---|---|---|---|---|---|
-| 1 | Street Scavengers | $0–$5,000 | $250 | — | — | 3 cash | Alien, Altima, cart, comedy forms |
-| 2 | Pitmasters | $5,000–$20,000 | $600 | — | — | 5 cash | Charger, BBQ Smoker + 3-buff popup |
-| 3 | ATM Bandits | $20,000–$60,000 | $1,200 | — | — | 7 cash | ATMs burst 4 cash stacks |
-| 4 | Heavy Hauler | $60,000–$150,000 | $2,500 | $12,500 | — | 8 cash or 1 vault | Random vault spawns, Truck (2 vaults) |
-| 5 | Airport Express | $150,000–$300,000 | $4,000 | $25,000 | $35,000 | 10 cash or 2 vaults | FedEx crates; Truck 3 vaults |
-| 6 | MATA Takeover | $300,000–$525,000 | $7,500 | $45,000 | $65,000 | 10 cash or 2 vaults | MATA Bus (4 vaults), zoo forms |
-| 7 | Memphis Tycoons | $525,000–$775,000 | $12,000 | $75,000 | $100,000 | 12 cash or 3 vaults | Bus 5 vaults |
-| 8 | Mothership Overdrive | $775,000–$1,000,000 | $18,000 | $110,000 | $150,000 | 12 cash or 3 vaults | Pyramid form, 2× Overdrive, Blastoff at $1,000,000 |
+| Stage | Name | Charge range | Cash | Vault | Crate | Base carry | On-foot speed | Unlocks |
+|---|---|---|---|---|---|---|---|---|
+| 1 | Street Scavengers | $0–$5,000 | $250 | — | — | 3 cash | 1.0 tiles/s | Alien, Altima, cart, comedy forms |
+| 2 | Pitmasters | $5,000–$20,000 | $600 | — | — | 5 cash | 5.2 tiles/s | Charger, BBQ Smoker + 3-buff popup |
+| 3 | ATM Bandits | $20,000–$60,000 | $1,200 | — | — | 7 cash | 5.8 tiles/s | ATMs burst 4 cash stacks |
+| 4 | Heavy Hauler | $60,000–$150,000 | $2,500 | $12,500 | — | 8 cash or 1 vault | 6.4 tiles/s | Random vault spawns, Truck (2 vaults) |
+| 5 | Airport Express | $150,000–$300,000 | $4,000 | $25,000 | $35,000 | 10 cash or 2 vaults | 7.0 tiles/s | FedEx crates; Truck 3 vaults |
+| 6 | MATA Takeover | $300,000–$525,000 | $7,500 | $45,000 | $65,000 | 11 cash or 2 vaults | 7.6 tiles/s | MATA Bus (4 vaults), zoo forms |
+| 7 | Memphis Tycoons | $525,000–$775,000 | $12,000 | $75,000 | $100,000 | 12 cash or 3 vaults | 8.2 tiles/s | Bus 5 vaults |
+| 8 | Mothership Overdrive | $775,000–$1,000,000 | $18,000 | $110,000 | $150,000 | 14 cash or 3 vaults | 8.8 tiles/s | Pyramid form, 2× Overdrive, Blastoff at $1,000,000 |
 
 **Money:** Auto-pickup within `MONEY_PICKUP_RADIUS` (×1.5 with Magnet Hands). No combining, no `money_bag` spawns (legacy bag rows count as cash). World cash floor ~72 / cap 90, ~6 per region including suburbs. Vault floor/cap starts at Stage 4 (10/16) and scales to 16/22 by Stage 7–8. Cash and vaults/crates do not mix in one bag. Smokers spit stage-scaled cash. Values are taken at deposit time from the current stage (Golden Touch can 2× a pickup).
 
 **Death / respawn:** All carried loot drops around the death tile (no combine). After `0.9s + 3-2-1` (×0.6 with Road Runner), the player respawns on that tile, or the nearest walkable non-road / non-water / unblocked tile if they died on asphalt. ~2s post-respawn invulnerability (3s with Road Runner). Same rule for zoo deaths. Safe-house / Dump choice is gone.
 
 **Houses:** Scenery only (plus a funny walking-house form). Four deterministic suburban styles (ranch, colonial, craftsman, modern) and yard props populate Bartlett, Cordova, Germantown, Collierville, East Memphis, and South Memphis. No claim, upgrade, vault storage, or robbery.
+
+**Built-in stage power (every stage, not a buff pick):** Stage 1 on-foot speed stays 1.0 tiles/s so players rely on cars (Altima 3.0 / 4.05 on road, Karen 3.4 / 4.59, Truck 3.3 / 4.455, Charger 3.8 / 5.13). Stage 2 jumps to 5.2 tiles/s (as fast or faster than those standard cars, including Charger road cruise). Stages 3–8 add +0.6 tiles/s each, ending at 8.8 in Stage 8. Traversal forms (alien, human, vehicles, cart, grill, zoo) use this as a speed floor, so becoming a car never slows a Stage 2+ player. Memphis Hustle (+15%) and the Altima burst still stack on top. Comedy slow forms (tree, house, pothole, propane, smoker, pyramid) keep their own speed. Cash carry is 3 / 5 / 7 / 8 / 10 / 11 / 12 / 14 by stage (strictly increasing); Karen +1 and Deep Pockets +2 stack on top. The `Bag: X/Y` pill, Stats panel, stage-up toast, buff-pick modal, and Help overlay update immediately on stage-up and mid-run join.
 
 **Buffs (Stages 2–8):** Each player picks 1 of 3 from a 10-buff pool (Deep Pockets, Magnet Hands, Memphis Hustle, Double Dip, Golden Touch, Heavy Lifter [Stage 4+], Pitmaster, Road Runner, Hot Streak, Turbo Drop). Choices persist in `pyramid_runs.player_upgrades` and reset on Start New Run.
 

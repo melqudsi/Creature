@@ -288,44 +288,46 @@ static func stunt(key: String, actor: String) -> String:
 
 
 static func stage_up(stage: int) -> String:
+	var bag := RunDefs.cash_carry_cap(stage)
+	var spd := RunDefs.stage_speed_mult(stage)
 	match stage:
 		2:
 			return pick([
-				"Stage 2 — Pitmasters. Light a smoker, ram an ATM, make questionable life choices.",
-				"Stage 2 — Pitmasters. BBQ money and bad decisions are now on the menu.",
+				"Stage 2 — Pitmasters. You outrun the cars now (%.1f) and your bag holds %d. Light a smoker." % [spd, bag],
+				"Stage 2 — Pitmasters. Fast on foot, bag of %d, BBQ money and bad decisions." % bag,
 			])
 		3:
 			return pick([
-				"Stage 3 — ATM Bandits. Ram every machine in town. Four cash stacks a pop.",
-				"Stage 3 — ATM Bandits. The banks of Memphis just became a piñata circuit.",
+				"Stage 3 — ATM Bandits. Faster again (%.1f), bag of %d. Ram every machine in town." % [spd, bag],
+				"Stage 3 — ATM Bandits. The banks of Memphis just became a piñata circuit. Bag holds %d." % bag,
 			])
 		4:
 			return pick([
-				"Stage 4 — Heavy Hauler. Vaults are loose in the world. Steal a Truck and get rich.",
-				"Stage 4 — Heavy Hauler. Random vaults, bigger bags, and a Truck with your name on it.",
+				"Stage 4 — Heavy Hauler. Speed %.1f, bag of %d. Vaults are loose — steal a Truck." % [spd, bag],
+				"Stage 4 — Heavy Hauler. Random vaults, a bigger bag (%d), and a Truck with your name on it." % bag,
 			])
 		5:
 			return pick([
-				"Stage 5 — Airport Express. FedEx crates at the airport are worth a serious haul.",
-				"Stage 5 — Airport Express. Go south, grab cargo, don't die on Winchester.",
+				"Stage 5 — Airport Express. Speed %.1f, bag of %d. FedEx crates are a serious haul." % [spd, bag],
+				"Stage 5 — Airport Express. Go south, grab cargo, don't die on Winchester. Bag holds %d." % bag,
 			])
 		6:
 			return pick([
-				"Stage 6 — MATA Takeover. Buses, tigers, bears. The city is yours.",
-				"Stage 6 — MATA Takeover. Hop a bus or hit the zoo. Memphis is a playground again.",
+				"Stage 6 — MATA Takeover. Speed %.1f, bag of %d. Buses, tigers, bears. The city is yours." % [spd, bag],
+				"Stage 6 — MATA Takeover. Hop a bus or hit the zoo. You're faster and your bag holds %d." % bag,
 			])
 		7:
 			return pick([
-				"Stage 7 — Memphis Tycoons. Fat vaults, fatter hauls. Keep the Pyramid fed.",
-				"Stage 7 — Memphis Tycoons. You look expensive. Try to stay that way.",
+				"Stage 7 — Memphis Tycoons. Speed %.1f, bag of %d. Fat vaults, fatter hauls." % [spd, bag],
+				"Stage 7 — Memphis Tycoons. You look expensive — and you run like it. Bag holds %d." % bag,
 			])
 		8:
 			return pick([
-				"Stage 8 — Mothership Overdrive. Become the Pyramid, fire Overdrive, finish the damn charge.",
-				"Stage 8 — Mothership Overdrive. Put the building on and bring this city to its knees.",
+				"Stage 8 — Mothership Overdrive. Top speed %.1f, bag of %d. Become the Pyramid and finish the charge." % [spd, bag],
+				"Stage 8 — Mothership Overdrive. Put the building on and bring this city to its knees. Bag holds %d." % bag,
 			])
 		_:
-			return "Stage %d — %s." % [stage, RunDefs.stage_name(stage)]
+			return "Stage %d — %s. %s" % [stage, RunDefs.stage_name(stage), RunDefs.stage_builtin_blurb(stage)]
 
 
 static func form_locked(form_key: String, stage_need: int) -> String:
