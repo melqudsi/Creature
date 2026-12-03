@@ -4,7 +4,20 @@ This is the build-by-build record of **Creature**, moved out of `README.md` on 2
 
 **Current rules and setup live in the topic docs** (`docs/gameplay-features.md`, `docs/architecture-networking.md`, `docs/build-deploy-testing.md`, and the rest of the routing table in [`_agent_index.md`](../_agent_index.md)). Later builds supersede earlier slice notes in this file — treat this as history, not the live design.
 
-The current shipped build is **`build 2026-12-03a`**.
+The current shipped build is **`build 2026-12-03b`**.
+
+## Pyramid plaza, Drop cooldown, nav-blocked magnolias, wider car clearance (`build 2026-12-03b`)
+
+Ships after a fresh live `reset_pyramid_run()` + `world_objects` re-seed (run 6, Stage 1, `charge = 0`, `charge_cap = 1000000`, 306 objects: 41 Altima, 16 Karen, 14 Charger, 14 Truck, 1 bus, 13 interactive magnolias, 150 cash stacks):
+
+- **Pyramid plaza road split and traffic exclusion** — Madison and Union no longer punch through the Pyramid. A 10×10 `PYRAMID_PLAZA` (`Rect2i(23, 20, 10, 10)`) keeps Front St and I-40 intact, but traffic never enters or u-turns inside the plaza, so the Drop-Off Pad stays walkable.
+- **Drop 2.75s cooldown + step-away** — dropped cash is not auto-grabbed instantly. The stack stays blocked until 2.75 seconds have passed *and* the player has stepped off it; a toast confirms the drop.
+- **Nav-blocked interactive magnolias + Dump spawn safety** — live magnolias occupy nav tiles and are placed with `safe_tree_tile` (off roads, plaza, and The Dump). The starter Dump tree is no longer on the road at (32, 89), so Become-after-death cannot loop on a blocked magnolia.
+- **Widened 2.75-tile parked-car clearance** — Altimas, Karens, Chargers, and Trucks sit 2.75 tiles from buildings and 2.15 from trees, off roads and out of The Dump. Suburban lots use step 6 / setback 4 so that clearance actually fits (~251 houses).
+- **Safer off-road respawn** — death now snaps to the nearest roomy non-road tile, never Mud Island, the Hernando de Soto Bridge, water, or a solid, with a short traffic shield and pickup grace so you are not immediately flattened or force-fed cash.
+- **Mid-run join context** — joining an in-progress run shows `Joined Run #N (Stage X) — pick a starter buff!` so the buff pick is clearly a join offer, not a new Stage 1 start.
+- **`pattern_hash` signup fallback** — if the live `creatures` table has not received `supabase/migration-pattern-lock.sql`, register retries without `pattern_hash` instead of failing with HTTP 400 / PGRST204.
+- **Updated Help and camera** — Help names Autopilot-when-carrying, per-stage speed/carry, and the Drop cooldown (stale Stage 3 Autopilot / safe-house copy is gone). The Dump spawn camera starts at zoom 17 so the first view is usable on portrait.
 
 ## Per-stage speed and carry-capacity buffs (`build 2026-12-03a`)
 

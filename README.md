@@ -3,7 +3,7 @@
 Multiplayer **alien-shapeshifting** sandbox set in a simplified Memphis. You crash-land at The Dump, shapeshift into cars, props, and animals, collect and steal physical money, claim houses, and kill each other in funny ways.
 
 **Live:** [https://melqudsi.github.io/Creature/](https://melqudsi.github.io/Creature/)  
-**Current build:** `build 2026-12-03a`  
+**Current build:** `build 2026-12-03b`  
 **Stack:** Godot 4.7 client (`creature-godot/`), web-exported to the repo root and served by GitHub Pages; Supabase (anonymous auth + Postgres/RLS, REST polling every 1.5s — no Realtime).
 
 > **AI agents:** start at [`_agent_index.md`](_agent_index.md) and load only the [`docs/`](docs/) topic you need. Do not read this repo linearly.
@@ -22,7 +22,7 @@ Money is physical and stealable: Stack → Bag → Vault, with per-form carry li
 
 Kills, combines, claims, and robberies are **client-local** (prototype). Player positions, forms, world objects, and money sync over Supabase. NPC traffic, pedestrians, and zoo animals are client-local. The admin player is **MOE**. Names are forced UPPERCASE, max 10 characters.
 
-The shared **Power the Pyramid** loop is the longer goal: haul loot to The Pyramid, charge a shared **$1,000,000** Beacon across **8 stages**, pick a buff at each stage-up, and Blastoff. Design and numbers: [`docs/power-the-pyramid-design.md`](docs/power-the-pyramid-design.md). Live `build 2026-12-03a` is running on the current live run (no world reset) with built-in per-stage speed and carry-capacity buffs: Stage 1 stays slow on foot so you rely on cars; Stage 2+ you outrun them, and your bag grows every stage. Full mechanics: [`docs/gameplay-features.md`](docs/gameplay-features.md). Build-by-build history (including the archived `_arc/` web client): [`docs/build-history.md`](docs/build-history.md).
+The shared **Power the Pyramid** loop is the longer goal: haul loot to The Pyramid, charge a shared **$1,000,000** Beacon across **8 stages**, pick a buff at each stage-up, and Blastoff. Design and numbers: [`docs/power-the-pyramid-design.md`](docs/power-the-pyramid-design.md). Live `build 2026-12-03b` reseeds the world as run 6 at Stage 1 (`charge = 0`, `charge_cap = 1000000`, 306 `world_objects`) with the Pyramid plaza road split, Drop cooldown, nav-blocked magnolias, 2.75-tile parked-car clearance, and safer off-road respawn. Per-stage speed and carry from `build 2026-12-03a` still apply: Stage 1 stays slow on foot so you rely on cars; Stage 2+ you outrun them, and your bag grows every stage. Full mechanics: [`docs/gameplay-features.md`](docs/gameplay-features.md). Build-by-build history (including the archived `_arc/` web client): [`docs/build-history.md`](docs/build-history.md).
 
 ## Docs map
 
