@@ -30,6 +30,10 @@ var _house_state_seen := false
 
 var _tint := Color(0.6, 0.6, 0.6)
 var _owner_label: Label3D
+## After a manual Drop, auto-pickup ignores this object until the time
+## elapses AND the player has stepped outside pickup range.
+var pickup_blocked_until_msec := 0
+var pickup_needs_leave := false
 
 func configure(cfg: Dictionary) -> void:
 	kind = cfg.get("kind", "prop")
@@ -165,8 +169,10 @@ func set_safe_owner(name: String) -> void:
 func _ready() -> void:
 	_build_visual()
 	GameState.register_world_object(self)
+	GameState.refresh_object_nav(self)
 
 func _exit_tree() -> void:
+	GameState.clear_object_nav(self)
 	GameState.unregister_world_object(self)
 
 func _build_visual() -> void:
@@ -189,6 +195,8 @@ func set_spawn_position(pos: Vector3) -> void:
 	var tile := Vector2(GameConfig.world_to_tile(pos))
 	var changed := spawn_tile != tile
 	spawn_tile = tile
+	if is_inside_tree():
+		GameState.refresh_object_nav(self)
 	# Rebuild after the tile is known so suburban house styles (seeded from
 	# the tile) are not all stuck on the default ranch (seed 0).
 	if changed and is_inside_tree() and not visual.is_empty():
@@ -324,6 +332,7 @@ func consume() -> void:
 	visible = false
 	if _owner_label and is_instance_valid(_owner_label):
 		_owner_label.visible = false
+	GameState.clear_object_nav(self)
 
 func respawn_at(pos: Vector3) -> void:
 	position = pos
@@ -331,6 +340,19 @@ func respawn_at(pos: Vector3) -> void:
 	visible = true
 	carried_by = ""
 	_refresh_owner_label()
+	GameState.refresh_object_nav(self)
+
+func arm_drop_pickup_block(sec: float = 2.75) -> void:
+	pickup_blocked_until_msec = Time.get_ticks_msec() + int(sec * 1000.0)
+	pickup_needs_leave = true
+
+func is_pickup_blocked(player_xz: Vector2, pickup_radius: float) -> bool:
+	var d := player_xz.distance_to(Vector2(position.x, position.z))
+	if pickup_needs_leave and d > pickup_radius + 0.2:
+		pickup_needs_leave = false
+	if Time.get_ticks_msec() < pickup_blocked_until_msec:
+		return true
+	return pickup_needs_leave
 
 # ---------------------------------------------------------------------------
 # Occlusion fade: when this object sits between the camera and the player, the

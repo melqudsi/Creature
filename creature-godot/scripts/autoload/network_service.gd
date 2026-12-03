@@ -277,18 +277,36 @@ func _seed_rows_from_entries(entries: Array) -> Array:
 	var out: Array = []
 	for entry in entries:
 		var tile: Vector2 = entry["tile"]
-		if entry.get("free", false):
-			tile = _free_seed_tile(tile)
+		var typ := str(entry.get("key", ""))
+		if entry.get("free", false) or typ == "magnolia" or typ == "tree":
+			tile = _free_seed_tile(tile, typ)
 		out.append({"type": str(entry["key"]), "x": tile.x, "y": tile.y, "state": "idle"})
 	return out
 
-func _free_seed_tile(tile: Vector2) -> Vector2:
+func _free_seed_tile(tile: Vector2, type_key: String = "") -> Vector2:
 	tile = GameConfig.safe_drop_tile(tile)
 	var ti := Vector2i(int(tile.x), int(tile.y))
-	if MemphisLayout.blocked_tiles().has(ti):
-		var open := GridNav.nearest_walkable(ti, ti, MemphisLayout.blocked_tiles(), {})
-		if open.x >= 0:
-			tile = Vector2(open)
+	var blocked := MemphisLayout.blocked_tiles()
+	var is_tree := type_key == "magnolia" or type_key == "tree" or type_key == "tree_decor"
+	if blocked.has(ti) or (is_tree and (MemphisLayout.is_road(ti) or MemphisLayout.is_pyramid_plaza(ti) or GameConfig.is_in_landfill(tile))):
+		for radius in range(1, 16):
+			var found := false
+			for dx in range(-radius, radius + 1):
+				for dy in range(-radius, radius + 1):
+					if maxi(absi(dx), absi(dy)) != radius:
+						continue
+					var cand := ti + Vector2i(dx, dy)
+					if blocked.has(cand) or MemphisLayout.is_water(cand):
+						continue
+					if is_tree and (MemphisLayout.is_road(cand) or MemphisLayout.is_pyramid_plaza(cand) or GameConfig.is_in_landfill(Vector2(cand))):
+						continue
+					tile = Vector2(cand)
+					found = true
+					break
+				if found:
+					break
+			if found:
+				break
 	return tile
 
 ## Spread the seed payload out: no two seeds on the same tile, and none inside
@@ -1189,10 +1207,17 @@ func register_profile(profile_name: String, color: Color, pattern: String) -> Di
 		_last_error = "'%s' is taken — log in instead" % cleaned_name
 		return {}
 	var row := _new_creature_row(get_user_id(), cleaned_name, color)
-	row["pattern_hash"] = pattern_hash_for(cleaned_name, pattern)
+	# Only send pattern_hash once a prior fetch has proven the column exists.
+	# Posting it on an un-migrated project yields HTTP 400 PGRST204 and used
+	# to look like a failed signup before the retry landed.
+	if _pattern_hash_column_available:
+		row["pattern_hash"] = pattern_hash_for(cleaned_name, pattern)
+	else:
+		_log("pattern_hash column not detected — registering without a lock. Run supabase/migration-pattern-lock.sql to enable name/pattern lock.")
 	var created := await create_creature(row)
 	if created.is_empty() and _last_error.contains("pattern_hash"):
-		# Column not migrated yet: register without the lock (degrade gracefully).
+		# Detection was stale / schema cache lag: retry cleanly without the field.
+		_pattern_hash_column_available = false
 		_log("pattern_hash column missing — run supabase/migration-pattern-lock.sql. Registering without a lock.")
 		row.erase("pattern_hash")
 		created = await create_creature(row)

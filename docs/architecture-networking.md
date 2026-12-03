@@ -22,7 +22,7 @@ main.gd _ready()
 ```
 
 - Refresh token in `user://supabase_session.json` (editor) or localStorage `creature_supabase_session` (web via CreatureNet). Boot is silent on success; offline toasts "Could not reach server — starting locally".
-- **Login/register:** `register_profile()` / `login_profile()` with a 3×3 pattern lock (`sha256("creature:<NAME>:<dots>")` in `creatures.pattern_hash`). Names stored/looked-up UPPERCASE. Rides the temporary name-claim RLS policy (replace before real shipping).
+- **Login/register:** `register_profile()` / `login_profile()` with a 3×3 pattern lock (`sha256("creature:<NAME>:<dots>")` in `creatures.pattern_hash`) when the column exists. The client only POSTs `pattern_hash` after a fetch has detected the column, and retries without it on PGRST204, so signup still works if `supabase/migration-pattern-lock.sql` has not been applied (Moe should run that migration in the Supabase SQL Editor to enable the lock). Names stored/looked-up UPPERCASE. Rides the temporary name-claim RLS policy (replace before real shipping).
 - **JWT refresh:** proactive every 40 min + retry-once on any REST 401 (`_rest_request_raw`).
 - **Presence heartbeat** (60s) keeps `last_active` fresh so idle players stay in others' online-only polls and keep their possessed objects.
 

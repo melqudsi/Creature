@@ -782,7 +782,10 @@ func _show_buff_modal(stage_n: int) -> void:
 	panel.add_child(wrap)
 
 	var title := Label.new()
-	title.text = "STAGE %d UNLOCKED!\nPick 1 Buff" % stage_n
+	if RunManager.has_method("is_join_buff_offer") and RunManager.is_join_buff_offer(stage_n):
+		title.text = "Joined Run #%d (Stage %d) — pick a starter buff!" % [RunManager.run_number, RunManager.stage]
+	else:
+		title.text = "STAGE %d UNLOCKED!\nPick 1 Buff" % stage_n
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	title.add_theme_font_size_override("font_size", 22)

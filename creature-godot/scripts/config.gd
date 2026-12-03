@@ -108,7 +108,9 @@ static func interactive_objects() -> Array:
 		{"key": "smoker", "tile": _old(Vector2(12, 6))},
 		# --- Road / open-world traps (solo-testable) ---
 		{"key": "pothole", "tile": _old(Vector2(16, 12))},
-		{"key": "magnolia", "tile": _old(Vector2(12, 9))},
+		# Off the road (was _old(12, 9) = (32, 89) which sat in a traffic lane
+		# and pathfinding did not treat it as blocked).
+		{"key": "magnolia", "tile": safe_tree_tile(_old(Vector2(10, 8))), "free": true},
 		{"key": "altima", "tile": _old(Vector2(24, 13))},
 	]
 
@@ -185,18 +187,18 @@ static func slice8_seed_objects() -> Array:
 		{"key": "propane", "tile": Vector2(63, 49), "free": true},
 		# Chargers now seed with the suburban parked-vehicle pass (driveways/curbs).
 		# Magnolia shapeshift targets across the larger map.
-		{"key": "magnolia", "tile": Vector2(22, 14), "free": true},
-		{"key": "magnolia", "tile": Vector2(52, 14), "free": true},
-		{"key": "magnolia", "tile": Vector2(83, 13), "free": true},
-		{"key": "magnolia", "tile": Vector2(123, 12), "free": true},
-		{"key": "magnolia", "tile": Vector2(27, 39), "free": true},
-		{"key": "magnolia", "tile": Vector2(55, 52), "free": true},
-		{"key": "magnolia", "tile": Vector2(88, 54), "free": true},
-		{"key": "magnolia", "tile": Vector2(128, 45), "free": true},
-		{"key": "magnolia", "tile": Vector2(31, 72), "free": true},
-		{"key": "magnolia", "tile": Vector2(76, 88), "free": true},
-		{"key": "magnolia", "tile": Vector2(120, 84), "free": true},
-		{"key": "magnolia", "tile": Vector2(148, 103), "free": true},
+		{"key": "magnolia", "tile": safe_tree_tile(Vector2(22, 14)), "free": true},
+		{"key": "magnolia", "tile": safe_tree_tile(Vector2(52, 14)), "free": true},
+		{"key": "magnolia", "tile": safe_tree_tile(Vector2(83, 13)), "free": true},
+		{"key": "magnolia", "tile": safe_tree_tile(Vector2(123, 12)), "free": true},
+		{"key": "magnolia", "tile": safe_tree_tile(Vector2(27, 39)), "free": true},
+		{"key": "magnolia", "tile": safe_tree_tile(Vector2(55, 52)), "free": true},
+		{"key": "magnolia", "tile": safe_tree_tile(Vector2(88, 54)), "free": true},
+		{"key": "magnolia", "tile": safe_tree_tile(Vector2(128, 45)), "free": true},
+		{"key": "magnolia", "tile": safe_tree_tile(Vector2(31, 72)), "free": true},
+		{"key": "magnolia", "tile": safe_tree_tile(Vector2(76, 88)), "free": true},
+		{"key": "magnolia", "tile": safe_tree_tile(Vector2(120, 84)), "free": true},
+		{"key": "magnolia", "tile": safe_tree_tile(Vector2(148, 103)), "free": true},
 	]
 	var houses := MemphisLayout.house_tiles()
 	var grill_count := 0
@@ -258,6 +260,12 @@ static func suburb_parked_vehicle_seed_objects() -> Array:
 		var slots_for_h: Array[Vector2i] = [MemphisLayout.house_driveway_tile(h), MemphisLayout.house_curb_tile(h)]
 		for slot in slots_for_h:
 			if slot == h:
+				continue
+			# Never seed a parked car inside The Dump spawn zone (a tight Karen
+			# next to a house there caused an instant Become-and-crash loop).
+			if is_in_landfill(Vector2(slot)):
+				continue
+			if LANDFILL_RECT.grow(1).has_point(slot):
 				continue
 			if not MemphisLayout.vehicle_tile_clear(slot):
 				continue
@@ -467,6 +475,34 @@ static func world_to_tile(world: Vector3) -> Vector2i:
 	return Vector2i(int(floor(world.x / TILE_SIZE)), int(floor(world.z / TILE_SIZE)))
 
 ## True while a tile is inside the Landfill Dump spawn zone.
+## Nudge a shapeshift-tree seed off roads, water, the Pyramid plaza, The Dump,
+## and other solid tiles so pathfinding never routes a car into it.
+static func safe_tree_tile(preferred: Vector2) -> Vector2:
+	var blocked := MemphisLayout.blocked_tiles()
+	var start := Vector2i(int(floor(preferred.x)), int(floor(preferred.y)))
+	if _tree_tile_ok(start, blocked):
+		return Vector2(start)
+	for radius in range(1, 16):
+		for dx in range(-radius, radius + 1):
+			for dy in range(-radius, radius + 1):
+				if maxi(absi(dx), absi(dy)) != radius:
+					continue
+				var cand := start + Vector2i(dx, dy)
+				if _tree_tile_ok(cand, blocked):
+					return Vector2(cand)
+	return preferred
+
+
+static func _tree_tile_ok(tile: Vector2i, blocked: Dictionary) -> bool:
+	if tile.x < 1 or tile.y < 1 or tile.x > MAP_W - 2 or tile.y > MAP_H - 2:
+		return false
+	if blocked.has(tile) or MemphisLayout.is_water(tile) or MemphisLayout.is_road(tile):
+		return false
+	if MemphisLayout.is_pyramid_plaza(tile) or is_in_landfill(Vector2(tile)):
+		return false
+	return true
+
+
 static func is_in_landfill(tile: Vector2) -> bool:
 	return LANDFILL_RECT.has_point(Vector2i(int(floor(tile.x)), int(floor(tile.y))))
 

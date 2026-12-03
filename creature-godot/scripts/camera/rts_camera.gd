@@ -299,6 +299,10 @@ func set_follow(target: Creature) -> void:
 	if target:
 		var wp := GameConfig.tile_to_world(target.grid_pos)
 		_focus = Vector3(wp.x, 0, wp.z)
+		# Default zoom is tight (8). At The Dump, pull back so nearby cash,
+		# the road, and safe parked cars are visible on a portrait phone.
+		if GameConfig.is_in_landfill(target.grid_pos) and _desired_distance <= zoom_min + 0.5:
+			_desired_distance = 17.0
 		_update_position(true)
 
 func screen_to_tile(screen_pos: Vector2) -> Vector2:

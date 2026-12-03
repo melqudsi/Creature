@@ -96,6 +96,7 @@ var _abduct_cd := 0.0
 var _respawn_choice := ""
 var _death_tile := Vector2.ZERO
 var _protect_left := 0.0
+var _pickup_grace_left := 0.0
 # BBQ Smoker (Slice 3): smoke-cloud cooldown + parked money-generation timer.
 var _smoke_cd := 0.0
 var _smoker_gen_t := 0.0
@@ -110,6 +111,8 @@ var _carried_root: Node3D = null
 ## How close (world units) money must be to pick up / to auto-combine on drop.
 const MONEY_PICKUP_RADIUS := 1.35
 const MONEY_COMBINE_RADIUS := 1.5
+const DROP_PICKUP_COOLDOWN_SEC := 2.75
+const PICKUP_GRACE_SEC := 2.0
 
 var _move_dir := Vector2.ZERO
 var _move_target: Vector2 = Vector2(-1, -1)
@@ -442,6 +445,8 @@ func _process(delta: float) -> void:
 
 	if _protect_left > 0.0:
 		_protect_left = maxf(0.0, _protect_left - delta)
+	if _pickup_grace_left > 0.0:
+		_pickup_grace_left = maxf(0.0, _pickup_grace_left - delta)
 	if is_spawning:
 		_spawn_t += delta
 		var p := clampf(_spawn_t / 1.0, 0.0, 1.0)
@@ -1781,6 +1786,8 @@ func _nearest_pickup() -> WorldObject:
 	for obj in GameState.world_objects:
 		if not is_instance_valid(obj) or obj.consumed or not obj.is_money():
 			continue
+		if obj.has_method("is_pickup_blocked") and obj.is_pickup_blocked(my, MONEY_PICKUP_RADIUS):
+			continue
 		if not _carry_check(tiers, obj.tier, obj.type_key).ok:
 			continue
 		var d := my.distance_to(Vector2(obj.position.x, obj.position.z))
@@ -1808,6 +1815,13 @@ func _nearest_money_any() -> WorldObject:
 func _update_auto_pickup() -> void:
 	if not is_player or is_dead or is_spawning or is_asleep:
 		return
+	if _pickup_grace_left > 0.0:
+		return
+	# Keep drop-cooldown leave-radius flags in sync even when we do not pick up.
+	var my := _world_xz()
+	for obj in GameState.world_objects:
+		if is_instance_valid(obj) and obj.has_method("is_pickup_blocked"):
+			obj.is_pickup_blocked(my, MONEY_PICKUP_RADIUS)
 	if _nearest_pickup() != null:
 		pick_up_nearest(true)
 
@@ -1996,10 +2010,17 @@ func _drop_all_impl() -> void:
 			_note_local_authority(obj.object_id)
 			# Preserve the existing owner label when we aren't claiming.
 			await NetworkService.drop_money_object(obj.object_id, drop_tile.x, drop_tile.y, obj.owner_name)
+		if obj.has_method("arm_drop_pickup_block"):
+			obj.arm_drop_pickup_block(DROP_PICKUP_COOLDOWN_SEC)
 		dropped.append(obj)
 	_carried.clear()
 	update_carried_display([])
 	# Combining was removed — dropped cash and vaults stay as they are.
+	var n := dropped.size()
+	if n == 1:
+		GameState.show_toast("Dropped 1 cash stack")
+	elif n > 1:
+		GameState.show_toast("Dropped %d cash stacks" % n)
 
 ## Small fan-out so multiple dropped items don't stack on the exact same spot.
 func _drop_offset(index: int) -> Vector2:
@@ -2369,7 +2390,7 @@ func apply_explosion(world_pos: Vector3, radius: float) -> void:
 	if d <= radius:
 		apply_death(FormDefs.DEATH_PROPANE, true)
 
-## Death + respawn as alien at the landfill. Kills are non-punishing.
+## Death + respawn as alien on a nearby safe, roomy tile. Kills are non-punishing.
 ## The corpse lingers at the death spot through a short pause + 3-2-1 countdown
 ## (with the camera zoomed in) so the player actually sees what happened.
 ## `killer_name` (when known, i.e. a remote player did it) feeds the kill feed.
@@ -2458,9 +2479,7 @@ func _run_respawn_countdown() -> void:
 	var tile := _death_tile
 	if tile == Vector2.ZERO:
 		tile = grid_pos
-	var ti := Vector2i(int(floor(tile.x)), int(floor(tile.y)))
-	if MemphisLayout.is_road(ti) or not MemphisLayout.is_spawn_safe(ti, blocked):
-		tile = MemphisLayout.nearest_offroad_tile(tile, blocked)
+	tile = MemphisLayout.nearest_respawn_tile(tile, blocked)
 	_respawn_at(tile)
 
 ## Called by the HUD respawn-choice buttons ("safe" or "dump").
@@ -2515,6 +2534,7 @@ func _respawn_at(tile: Vector2) -> void:
 	is_spawning = true
 	_spawn_t = 0.0
 	_protect_left = RunManager.spawn_protect_sec(self) if RunManager.is_available() else RunDefs.SPAWN_PROTECT_SEC
+	_pickup_grace_left = PICKUP_GRACE_SEC
 	if spawn_fx:
 		spawn_fx.visible = true
 	scale = Vector3(0.01, 0.01, 0.01)

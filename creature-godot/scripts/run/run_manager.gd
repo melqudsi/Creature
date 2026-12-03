@@ -39,6 +39,10 @@ var _local_overdrive_end_msec := 0
 var _ingesting := false
 var local_mode := false
 var _local_notice_shown := false
+## True when this client first learned of a run already at Stage 2+.
+var joined_existing_run := false
+var stage_at_join := 1
+var _ingested_run_once := false
 var _hot_streak_until_msec := 0
 var _hot_streak_stacks := 0
 
@@ -142,11 +146,19 @@ func apply_server_row(row: Dictionary) -> void:
 	_ingest(row)
 	available = true
 	probed = true
+	if not _ingested_run_once:
+		_ingested_run_once = true
+		if stage >= 2:
+			joined_existing_run = true
+			stage_at_join = stage
 	var new_run := had_row and (
 		run_number > prev_run
 		or (prev_status == "blastoff" and status != "blastoff")
 	)
 	if new_run:
+		joined_existing_run = false
+		stage_at_join = 1
+		_ingested_run_once = true
 		_seen_stunts.clear()
 		for key in stunts_done:
 			_seen_stunts[str(key)] = true
@@ -748,6 +760,10 @@ func pending_buff_stages(player: Node = null) -> Array[int]:
 		if picked_buff_for_stage(s, player).is_empty():
 			out.append(s)
 	return out
+
+
+func is_join_buff_offer(stage_n: int) -> bool:
+	return joined_existing_run and stage_n <= stage_at_join
 
 
 func cash_carry_cap(player: Node = null) -> int:

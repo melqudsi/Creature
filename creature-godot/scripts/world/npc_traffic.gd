@@ -48,9 +48,12 @@ var _vehicles: Array[Dictionary] = []
 var _roads: Array[Dictionary] = []
 
 func _ready() -> void:
-	# Traffic drives every road, including the bridge deck.
+	# Traffic drives every road, including the bridge deck, but never the
+	# Pyramid plaza (Madison/Union are already split around it).
 	for r in MemphisLayout.ROADS:
 		var rect: Rect2i = r["rect"]
+		if _rect_hits_plaza(rect):
+			continue
 		var horizontal: bool = rect.size.x >= rect.size.y
 		_roads.append({
 			"rect": rect,
@@ -86,7 +89,7 @@ func _spawn_vehicle(type_key: String) -> void:
 				road = r
 				break
 		along = randf_range(1.0, float(road["length"]) - 1.0)
-		if _spawn_pos_ok(type_key, road, along):
+		if _spawn_pos_ok(type_key, road, along) and not _along_in_plaza(road, along):
 			break
 	var dir := 1 if randf() < 0.5 else -1
 	var is_bus := type_key == "bus"
@@ -121,6 +124,24 @@ func _roads_for_vehicle(type_key: String) -> Array[Dictionary]:
 		if wanted.has(str(r.get("name", ""))):
 			out.append(r)
 	return out if not out.is_empty() else _roads
+
+func _rect_hits_plaza(rect: Rect2i) -> bool:
+	for y in range(rect.position.y, rect.position.y + rect.size.y):
+		for x in range(rect.position.x, rect.position.x + rect.size.x):
+			if MemphisLayout.is_pyramid_plaza(Vector2i(x, y)):
+				return true
+	return false
+
+
+func _along_in_plaza(road: Dictionary, along: float) -> bool:
+	var rect: Rect2i = road["rect"]
+	var tile: Vector2i
+	if road["horizontal"]:
+		tile = Vector2i(int(floor(float(rect.position.x) + along)), rect.position.y)
+	else:
+		tile = Vector2i(rect.position.x, int(floor(float(rect.position.y) + along)))
+	return MemphisLayout.is_pyramid_plaza(tile) or MemphisLayout.is_pyramid_plaza(tile + Vector2i(0, 1)) or MemphisLayout.is_pyramid_plaza(tile + Vector2i(1, 0))
+
 
 ## Region rules for where each vehicle type may APPEAR (they can still drive
 ## through anywhere — u-turns happen at road ends, not region borders).
@@ -218,6 +239,10 @@ func _process(delta: float) -> void:
 			cur = maxf(cur - BRAKE * delta, target_speed)
 		v["cur_speed"] = cur
 		v["along"] = float(v["along"]) + cur * float(v["dir"]) * delta
+		# Never enter the Pyramid plaza, even if a road rect were stale.
+		if _along_in_plaza(road, float(v["along"])):
+			v["along"] = float(v["along"]) - cur * float(v["dir"]) * delta
+			v["dir"] = -int(v["dir"])
 		# U-turn at either end of the road (into the opposite lane).
 		if float(v["along"]) >= length - 0.6:
 			v["along"] = length - 0.6

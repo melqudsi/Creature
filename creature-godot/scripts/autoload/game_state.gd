@@ -129,6 +129,53 @@ func _drop_tile_clear(tile: Vector2) -> bool:
 			return false
 	return true
 
+func object_blocks_nav(obj: WorldObject) -> bool:
+	if obj == null or not is_instance_valid(obj) or obj.consumed:
+		return false
+	if obj.is_money():
+		return false
+	if obj.kind == "tree" or str(obj.form_key) == FormDefs.MAGNOLIA:
+		return true
+	if obj.kind == "building":
+		return true
+	return false
+
+
+func object_nav_tile(obj: WorldObject) -> Vector2i:
+	if obj == null or not is_instance_valid(obj):
+		return Vector2i(-999, -999)
+	var t := obj.spawn_tile
+	if t == Vector2.ZERO:
+		t = Vector2(GameConfig.world_to_tile(obj.position))
+	return Vector2i(int(floor(t.x)), int(floor(t.y)))
+
+
+func refresh_object_nav(obj: WorldObject) -> void:
+	clear_object_nav(obj)
+	if not object_blocks_nav(obj):
+		return
+	var tile := object_nav_tile(obj)
+	blocked_tiles[tile] = true
+	obj.set_meta("nav_blocked_tile", tile)
+
+
+func clear_object_nav(obj: WorldObject) -> void:
+	if obj == null or not is_instance_valid(obj) or not obj.has_meta("nav_blocked_tile"):
+		return
+	var tile: Vector2i = obj.get_meta("nav_blocked_tile")
+	obj.remove_meta("nav_blocked_tile")
+	for other in world_objects:
+		if other == obj or not is_instance_valid(other):
+			continue
+		if object_blocks_nav(other) and object_nav_tile(other) == tile:
+			blocked_tiles[tile] = true
+			return
+	# Leave layout-solid tiles alone (retire_scenery_tree erases those itself).
+	if MemphisLayout.blocked_tiles().has(tile):
+		return
+	blocked_tiles.erase(tile)
+
+
 func add_admin_log(msg: String) -> void:
 	var stamp := Time.get_time_string_from_system()
 	var line := "[%s] %s" % [stamp, msg]

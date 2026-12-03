@@ -28,7 +28,7 @@ Godot **4.7+**, Forward+. Main scene `scenes/main.tscn`. Use `class_name` + type
 | `scripts/world/grid_nav.gd` | A* pathfinding (8-dir, LOS simplification) around `GameState.blocked_tiles` (a Dictionary — perf) |
 | `scripts/world/npc_traffic.gd` / `npc_humans.gd` / `zoo_animals.gd` | Client-local NPCs (traffic / pedestrians / zoo) |
 | `scripts/camera/rts_camera.gd` | Tap-to-move, pinch/wheel zoom, follow, death/abduction zoom |
-| `scripts/ui/sc2_hud.gd` (+ `scenes/ui/sc2_hud.tscn`) | HUD buttons, menu dropdown (incl. SFX mute), announcement popup, admin panel, respawn choice, toasts, proximity hints, Stage 3+ Pyramid Autopilot, viewport-edge Pyramid arrow when carrying loot |
+| `scripts/ui/sc2_hud.gd` (+ `scenes/ui/sc2_hud.tscn`) | HUD buttons, menu dropdown (incl. SFX mute), announcement popup, admin panel, respawn choice, toasts, proximity hints, Pyramid Autopilot when carrying cash, viewport-edge Pyramid arrow when carrying loot, Drop cooldown toast |
 | `scripts/ui/creature_create.gd` / `pattern_pad.gd` | Onboarding (login/register/continue) + 3×3 pattern lock |
 | `scripts/debug/pain_test.gd` | Mobile stress-test spawner |
 | `web/custom_shell.html` | PWA shell, splash/loading UI, dev mode, `CreatureNet` fetch/localStorage bridge |

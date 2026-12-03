@@ -28,6 +28,11 @@ const PYRAMID_PAD := Rect2i(24, 21, 7, 7)
 ## Walkable drop-off on the south plaza (y+ is south). Outside the blocked 3x3
 ## (26..28, 23..25) and just past the Pyramid's 5.6-wide visual base.
 const DEPOSIT_PAD_TILE := Vector2i(27, 27)
+## Traffic-free plaza around the Pyramid and deposit pad. Starts one tile east
+## of Front St (x=21-22) and one tile south of I-40 (y=18-19), and extends two
+## tiles south of the deposit pad so Union Ave cannot graze depositors.
+## Inclusive tiles: x=23..32, y=20..29.
+const PYRAMID_PLAZA := Rect2i(23, 20, 10, 10)
 ## Walkable cargo pad east of the FedEx hub, off the runway (y=90).
 const FEDEX_DROP_PAD := Vector2i(71, 84)
 
@@ -61,8 +66,12 @@ const ROADS: Array = [
 	{"name": "I-240", "rect": Rect2i(68, 18, 2, 40), "kind": "interstate"},
 	{"name": "385", "rect": Rect2i(54, 92, 106, 2), "kind": "interstate"},
 	{"name": "Poplar Ave", "rect": Rect2i(16, 34, 140, 2), "kind": "street"},
-	{"name": "Union Ave", "rect": Rect2i(16, 28, 46, 2), "kind": "street"},
-	{"name": "Madison Ave", "rect": Rect2i(16, 24, 44, 2), "kind": "street"},
+	# Union / Madison are split around PYRAMID_PLAZA so no asphalt or NPC
+	# traffic cuts through the Pyramid or the deposit pad.
+	{"name": "Union Ave", "rect": Rect2i(16, 28, 7, 2), "kind": "street"},
+	{"name": "Union Ave", "rect": Rect2i(33, 28, 29, 2), "kind": "street"},
+	{"name": "Madison Ave", "rect": Rect2i(16, 24, 7, 2), "kind": "street"},
+	{"name": "Madison Ave", "rect": Rect2i(33, 24, 27, 2), "kind": "street"},
 	{"name": "Beale St", "rect": Rect2i(16, 31, 18, 2), "kind": "street"},
 	{"name": "Cooper St", "rect": Rect2i(50, 30, 2, 28), "kind": "street"},
 	# Walnut Grove reaches back to E Parkway, which ties it into Union (they
@@ -336,6 +345,10 @@ static func is_road(tile: Vector2i) -> bool:
 	return false
 
 
+static func is_pyramid_plaza(tile: Vector2i) -> bool:
+	return PYRAMID_PLAZA.has_point(tile)
+
+
 ## True if a respawn/drop may sit here: on the map, not water, not a road, not solid.
 static func is_spawn_safe(tile: Vector2i, blocked: Dictionary = {}) -> bool:
 	if tile.x < 1 or tile.y < 1 or tile.x > GameConfig.MAP_W - 2 or tile.y > GameConfig.MAP_H - 2:
@@ -344,6 +357,24 @@ static func is_spawn_safe(tile: Vector2i, blocked: Dictionary = {}) -> bool:
 		return false
 	if blocked.has(tile):
 		return false
+	return true
+
+
+## Respawn needs room around the tile so a house/tree/car one step away
+## cannot instantly re-kill the player.
+static func is_respawn_roomy(tile: Vector2i, blocked: Dictionary = {}) -> bool:
+	if not is_spawn_safe(tile, blocked):
+		return false
+	# Mud Island and the bridge are off-road but trap or expose a fresh spawn to traffic.
+	if MUD_ISLAND_RECT.has_point(tile) or BRIDGE_RECT.has_point(tile):
+		return false
+	for dy in range(-1, 2):
+		for dx in range(-1, 2):
+			if dx == 0 and dy == 0:
+				continue
+			var n := tile + Vector2i(dx, dy)
+			if is_water(n) or blocked.has(n):
+				return false
 	return true
 
 
@@ -357,10 +388,29 @@ static func nearest_offroad_tile(from: Vector2, blocked: Dictionary = {}) -> Vec
 			for dy in range(-radius, radius + 1):
 				if maxi(absi(dx), absi(dy)) != radius:
 					continue
-				var t := start + Vector2i(dx, dy)
-				if is_spawn_safe(t, blocked):
-					return Vector2(t)
+				var tt := start + Vector2i(dx, dy)
+				if is_spawn_safe(tt, blocked):
+					return Vector2(tt)
 	return Vector2(start)
+
+
+## Nearest tile with clearance around it. Falls back to an off-road tile, then The Dump.
+static func nearest_respawn_tile(from: Vector2, blocked: Dictionary = {}) -> Vector2:
+	var start := Vector2i(int(floor(from.x)), int(floor(from.y)))
+	if is_respawn_roomy(start, blocked):
+		return Vector2(start)
+	for radius in range(1, 24):
+		for dx in range(-radius, radius + 1):
+			for dy in range(-radius, radius + 1):
+				if maxi(absi(dx), absi(dy)) != radius:
+					continue
+				var tt := start + Vector2i(dx, dy)
+				if is_respawn_roomy(tt, blocked):
+					return Vector2(tt)
+	var off := nearest_offroad_tile(from, blocked)
+	if is_spawn_safe(Vector2i(int(floor(off.x)), int(floor(off.y))), blocked):
+		return off
+	return GameConfig.landfill_spawn_tile()
 
 static func tree_tiles() -> Array[Vector2i]:
 	if _tree_cache.is_empty():
@@ -492,8 +542,8 @@ static var _house_face: Dictionary = {}
 
 # Big front / side / back yards: ~65% fewer houses than the packed 821-lot pass,
 # with a 2-tile lawn + driveway strip in front and generous side spacing.
-const LOT_STEP := 5
-const LOT_SETBACK := 3
+const LOT_STEP := 6
+const LOT_SETBACK := 4
 const LOT_BACK := 1
 const LOT_SIDE := 2
 
@@ -802,11 +852,17 @@ static func _try_city_lot(tile: Vector2i, face: Vector2i, is_back_edge: bool, us
 
 
 ## True when a parked vehicle can sit on `tile` without overlapping a house,
-## tower, shop, tree, or other blocked prop in a 2-tile Chebyshev radius.
-## Roads (and the open lawn of a front yard) are allowed as neighbors.
+## tower, shop, tree, or other blocked prop. The tile itself must not be a
+## road (traffic would plow into a parked car). Neighboring roads / open
+## front-yard lawn are allowed. Building clearance is 2.75 tiles so a
+## Become-and-drive-away (Karen 0.6 + house 0.9, plus the first movement)
+## cannot clip a wall; trees use 2.15 (smaller collider).
+const VEHICLE_BUILDING_CLEAR := 2.75
+const VEHICLE_TREE_CLEAR := 2.15
+
 static func vehicle_tile_clear(tile: Vector2i) -> bool:
 	var blocked := blocked_tiles()
-	if blocked.has(tile) or is_water(tile):
+	if blocked.has(tile) or is_water(tile) or is_road(tile) or is_pyramid_plaza(tile):
 		return false
 	# Immediate 8-neighbors must not be a house / tower / shop / tree / landmark.
 	var dirs: Array[Vector2i] = [
@@ -819,19 +875,20 @@ static func vehicle_tile_clear(tile: Vector2i) -> bool:
 			continue
 		if blocked.has(n):
 			return false
-	# Keep a 1.85-tile radius from building centers so vehicle + house
-	# colliders (0.6 + 0.9) never overlap on Become.
 	var center := Vector2(tile)
 	for b in house_tiles():
-		if center.distance_to(Vector2(b)) < 1.85:
+		if center.distance_to(Vector2(b)) < VEHICLE_BUILDING_CLEAR:
 			return false
 	for b in tower_tiles():
-		if center.distance_to(Vector2(b)) < 1.85:
+		if center.distance_to(Vector2(b)) < VEHICLE_BUILDING_CLEAR:
 			return false
 	for b in shop_tiles():
-		if center.distance_to(Vector2(b)) < 1.85:
+		if center.distance_to(Vector2(b)) < VEHICLE_BUILDING_CLEAR:
 			return false
 	for b in landmark_solid_tiles():
-		if center.distance_to(Vector2(b)) < 1.85:
+		if center.distance_to(Vector2(b)) < VEHICLE_BUILDING_CLEAR:
+			return false
+	for b in tree_tiles():
+		if center.distance_to(Vector2(b)) < VEHICLE_TREE_CLEAR:
 			return false
 	return true
