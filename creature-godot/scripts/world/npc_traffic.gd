@@ -60,9 +60,14 @@ const LETHAL_SPEED := 1.25
 const LETHAL_RADIUS_SCALE := 0.62
 ## An alien must be this close to a stopped vehicle to Become it.
 const CLAIM_RADIUS := 2.15
+## Keep the Become prompt / claim target live this long after the player
+## steps out of CLAIM_RADIUS so a walk-past still has a usable hijack window.
+const CLAIM_LINGER_SEC := 1.5
 
 var _vehicles: Array[Dictionary] = []
 var _roads: Array[Dictionary] = []
+var _claim_linger_v: Dictionary = {}
+var _claim_linger_until_msec := 0
 
 func _ready() -> void:
 	# Traffic drives every road, including the bridge deck, but never the
@@ -561,11 +566,35 @@ func claimable_vehicle(pos: Vector2) -> Dictionary:
 		if float(v["cur_speed"]) > SAFE_SPEED * 1.1:
 			continue
 		var node: Node3D = v["node"]
+		if node == null or not is_instance_valid(node):
+			continue
 		var d := pos.distance_to(Vector2(node.position.x, node.position.z))
 		if d < best_d:
 			best_d = d
 			best = v
-	return best
+	if not best.is_empty():
+		_claim_linger_v = best
+		_claim_linger_until_msec = Time.get_ticks_msec() + int(CLAIM_LINGER_SEC * 1000.0)
+		return best
+	if not _claim_linger_v.is_empty() and Time.get_ticks_msec() <= _claim_linger_until_msec:
+		if is_vehicle_claimable(_claim_linger_v):
+			return _claim_linger_v
+	_claim_linger_v = {}
+	return {}
+
+
+## Stopped / yielding car whose front hold-zone currently contains the player.
+func yielding_vehicle_in_hold_zone(player: Creature) -> Dictionary:
+	if player == null or not is_instance_valid(player):
+		return {}
+	for v in _vehicles:
+		var cur := float(v.get("cur_speed", 0.0))
+		var yielding := bool(v.get("yielding", false)) or cur <= SAFE_SPEED
+		if not yielding:
+			continue
+		if _player_in_hold_zone(v, player):
+			return v
+	return {}
 
 func vehicle_display(v: Dictionary) -> String:
 	match str(v.get("type_key", "altima")):
@@ -710,7 +739,8 @@ func _update_vehicle_lights(v: Dictionary, braking: bool, stopped: bool) -> void
 		var player := GameState.player_creature
 		if show and player != null and is_instance_valid(player) and player.is_alien_form() and not player.is_dead:
 			var d := Vector2(node.position.x, node.position.z).distance_to(Vector2(player.position.x, player.position.z))
-			show = d <= CLAIM_RADIUS * GameConfig.TILE_SIZE
+			var lingering := v == _claim_linger_v and Time.get_ticks_msec() <= _claim_linger_until_msec and is_vehicle_claimable(v)
+			show = d <= CLAIM_RADIUS * GameConfig.TILE_SIZE or lingering
 		else:
 			show = false
 		prompt.visible = show

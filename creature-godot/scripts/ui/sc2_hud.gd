@@ -10,7 +10,7 @@ extends Control
 @onready var special_button: Button = $ActionBar/SpecialButton
 @onready var pop_button: Button = $ActionBar/PopOutButton
 @onready var pickup_button: Button = $ActionBar/PickUpButton
-@onready var drop_button: Button = $ActionBar/DropButton
+@onready var drop_button: Button = $DropButton
 @onready var steal_button: Button = $ActionBar/StealButton
 @onready var eat_button: Button = $ActionBar/EatButton
 @onready var region_label: Label = $RegionLabel
@@ -40,6 +40,10 @@ var _car_crashes_toggle: CheckButton
 var _announce_input: LineEdit
 var _run_status_label: Label
 var _confirm_dimmer: ColorRect
+var _admin_dimmer: ColorRect
+var _admin_close_btn: Button
+var _drop_armed_until := 0
+const DROP_CONFIRM_MS := 2500
 var _menu_unstuck_btn: Button
 ## Top-left menu dropdown (Unstuck, Sign Out, MOE-only Admin).
 var _menu_panel: PanelContainer
@@ -79,7 +83,10 @@ func _ready() -> void:
 	menu_button.text = ""
 	menu_button.icon = _make_hamburger_icon()
 	menu_button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	menu_button.expand_icon = true
 	menu_button.pressed.connect(_toggle_menu)
+	set_process_input(true)
+	set_process_unhandled_input(true)
 	announce_button.focus_mode = Control.FOCUS_NONE
 	announce_button.icon = _make_speaker_icon()
 	announce_button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -273,12 +280,14 @@ func _on_announcement_ok() -> void:
 
 ## Three-bar menu icon (drawn in code — the theme font may lack ≡/☰ glyphs).
 func _make_hamburger_icon() -> ImageTexture:
-	var img := Image.create(24, 24, false, Image.FORMAT_RGBA8)
+	# 48x48 icon that fills the 64x64 menu hit target so the bars themselves
+	# are easy to tap (the previous 24x24 glyph looked smaller than the button).
+	var img := Image.create(48, 48, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0, 0, 0, 0))
 	var col := Color(0.92, 0.94, 0.98)
-	for row in [6, 11, 16]:
-		for x in range(3, 21):
-			for y in range(row, row + 3):
+	for row in [12, 22, 32]:
+		for x in range(6, 42):
+			for y in range(row, row + 4):
 				img.set_pixel(x, y, col)
 	return ImageTexture.create_from_image(img)
 
@@ -474,6 +483,40 @@ func _layout_mobile_chrome() -> void:
 		_context_hint.offset_right = minf(200.0, maxf(40.0, vw * 0.5 - right_gutter))
 		_context_hint.offset_top = -72.0
 		_context_hint.offset_bottom = -40.0
+	var tap := _min_tap_design()
+	if menu_button:
+		menu_button.custom_minimum_size = Vector2(tap, tap)
+		menu_button.offset_left = 10.0
+		menu_button.offset_top = 10.0
+		menu_button.offset_right = 10.0 + tap
+		menu_button.offset_bottom = 10.0 + tap
+	if top_bar:
+		# Keep the name plate to the right of the (now scale-aware) hamburger.
+		var left := 10.0 + tap + 12.0
+		var width := top_bar.offset_right - top_bar.offset_left
+		if width < 80.0:
+			width = 156.0
+		top_bar.offset_left = left
+		top_bar.offset_right = left + width
+	if _menu_panel:
+		# Landscape: sit just under the hamburger, not under a stale 64px slot.
+		if not narrow:
+			_menu_panel.offset_top = 10.0 + tap + 8.0
+	_layout_admin_close()
+	# Drop lives on the bottom-left, away from Become (right action bar).
+	if drop_button:
+		var drop_h := 44.0
+		var drop_w := 132.0
+		drop_button.custom_minimum_size = Vector2(drop_w, drop_h)
+		drop_button.anchor_left = 0.0
+		drop_button.anchor_top = 1.0
+		drop_button.anchor_right = 0.0
+		drop_button.anchor_bottom = 1.0
+		# Sit just above the region label (which occupies the last ~42 px).
+		drop_button.offset_left = 12.0
+		drop_button.offset_right = 12.0 + drop_w
+		drop_button.offset_bottom = -48.0
+		drop_button.offset_top = -48.0 - drop_h
 	var bar := get_node_or_null("ActionBar") as Control
 	if bar:
 		bar.offset_left = -204.0
@@ -537,9 +580,16 @@ func _update_money_buttons(c: Creature) -> void:
 	if drop_button.visible != carrying:
 		drop_button.visible = carrying
 	if carrying:
-		var drop_text: String = c.drop_label()
-		if drop_button.text != drop_text:
-			drop_button.text = drop_text
+		if Time.get_ticks_msec() < _drop_armed_until:
+			if drop_button.text != "Tap again to drop":
+				drop_button.text = "Tap again to drop"
+		else:
+			_drop_armed_until = 0
+			var drop_text: String = c.drop_label()
+			if drop_button.text != drop_text:
+				drop_button.text = drop_text
+	else:
+		_drop_armed_until = 0
 	# Steal appears next to a remote player who's hauling loot we can take.
 	var can_steal: bool = c.can_steal_now() and not c.is_dead
 	if steal_button.visible != can_steal:
@@ -655,8 +705,21 @@ func _on_house_pressed() -> void:
 
 func _on_drop_pressed() -> void:
 	var c = GameState.player_creature
-	if c and is_instance_valid(c) and c.has_method("drop_all"):
-		c.drop_all()
+	if c == null or not is_instance_valid(c) or not c.has_method("drop_all"):
+		return
+	GameState.note_player_input()
+	var n := int(c.carried_count()) if c.has_method("carried_count") else 1
+	# Two or more stacks: require a second tap so Become (across the screen)
+	# is never confused with an accidental full drop.
+	if n >= 2:
+		var now := Time.get_ticks_msec()
+		if now > _drop_armed_until:
+			_drop_armed_until = now + DROP_CONFIRM_MS
+			drop_button.text = "Tap again to drop"
+			GameState.show_toast("Tap Drop again to set your cash down")
+			return
+	_drop_armed_until = 0
+	c.drop_all()
 
 func _on_steal_pressed() -> void:
 	var c = GameState.player_creature
@@ -1056,6 +1119,8 @@ func consumes_pointer_at(screen_pos: Vector2) -> bool:
 		return true
 	if _help_panel and _help_panel.visible and _help_panel.get_global_rect().has_point(screen_pos):
 		return true
+	if _admin_dimmer and _admin_dimmer.visible and _admin_dimmer.get_global_rect().has_point(screen_pos):
+		return true
 	if _admin_panel and _admin_panel.visible and _admin_panel.get_global_rect().has_point(screen_pos):
 		return true
 	for btn in [become_button, special_button, pop_button, pickup_button, drop_button, steal_button, eat_button, house_button, _deposit_button, _overdrive_button, _smoker_upgrade_button]:
@@ -1075,6 +1140,16 @@ func consumes_pointer_at(screen_pos: Vector2) -> bool:
 	return false
 
 func _build_admin_panel() -> void:
+	_admin_dimmer = ColorRect.new()
+	_admin_dimmer.name = "AdminDimmer"
+	_admin_dimmer.color = Color(0, 0, 0, 0.45)
+	_admin_dimmer.visible = false
+	_admin_dimmer.z_index = 89
+	_admin_dimmer.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_admin_dimmer.mouse_filter = Control.MOUSE_FILTER_STOP
+	_admin_dimmer.gui_input.connect(_on_admin_dimmer_input)
+	add_child(_admin_dimmer)
+
 	_admin_panel = Panel.new()
 	_admin_panel.name = "AdminPanel"
 	_admin_panel.visible = false
@@ -1095,36 +1170,36 @@ func _build_admin_panel() -> void:
 	_admin_panel.add_theme_stylebox_override("panel", panel_style)
 	add_child(_admin_panel)
 
-	var close_btn := Button.new()
-	close_btn.text = "X"
-	close_btn.custom_minimum_size = Vector2(48, 48)
-	close_btn.focus_mode = Control.FOCUS_NONE
-	close_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	close_btn.offset_left = -56.0
-	close_btn.offset_top = 8.0
-	close_btn.offset_right = -8.0
-	close_btn.offset_bottom = 56.0
-	close_btn.pressed.connect(func() -> void: _admin_panel.visible = false)
-	_admin_panel.add_child(close_btn)
-
+	# Content is a padded VBox whose header row owns the X — never a
+	# full-rect sibling that can eat clicks meant for the close button.
 	var margin := MarginContainer.new()
 	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
 	margin.add_theme_constant_override("margin_left", 12)
-	margin.add_theme_constant_override("margin_top", 12)
+	margin.add_theme_constant_override("margin_top", 8)
 	margin.add_theme_constant_override("margin_right", 12)
 	margin.add_theme_constant_override("margin_bottom", 12)
 	_admin_panel.add_child(margin)
 
 	var root := VBoxContainer.new()
 	root.add_theme_constant_override("separation", 8)
+	root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	root.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	margin.add_child(root)
+
+	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 8)
+	root.add_child(header)
 
 	var title := Label.new()
 	title.text = "ADMIN"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 22)
 	title.add_theme_color_override("font_color", Color(0.95, 0.85, 0.4))
-	root.add_child(title)
+	header.add_child(title)
+
+	# Close button is a direct child of the panel (top-right), not a header
+	# sibling buried under the scroll/confirm dimmer — see _layout_admin_close.
 
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -1240,9 +1315,20 @@ func _build_admin_panel() -> void:
 	_confirm_dimmer.name = "AdminConfirm"
 	_confirm_dimmer.color = Color(0, 0, 0, 0.62)
 	_confirm_dimmer.visible = false
+	_confirm_dimmer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_confirm_dimmer.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_confirm_dimmer.z_index = 20
 	_admin_panel.add_child(_confirm_dimmer)
+
+	_admin_close_btn = Button.new()
+	_admin_close_btn.name = "AdminClose"
+	_admin_close_btn.text = "X"
+	_admin_close_btn.focus_mode = Control.FOCUS_NONE
+	_admin_close_btn.z_index = 40
+	_admin_close_btn.mouse_filter = Control.MOUSE_FILTER_STOP
+	_admin_close_btn.pressed.connect(_close_admin_panel)
+	_admin_panel.add_child(_admin_close_btn)
+	_layout_admin_close()
 
 
 func _admin_section(title: String) -> Label:
@@ -1301,13 +1387,13 @@ func _confirm_action(title: String, body: String, cb: Callable) -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 	vb.add_child(row)
-	var cancel := _admin_btn("Cancel", func() -> void: _confirm_dimmer.visible = false)
+	var cancel := _admin_btn("Cancel", func() -> void: _set_confirm_visible(false))
 	var ok := _admin_btn("Confirm", func() -> void:
-		_confirm_dimmer.visible = false
+		_set_confirm_visible(false)
 		cb.call())
 	row.add_child(cancel)
 	row.add_child(ok)
-	_confirm_dimmer.visible = true
+	_set_confirm_visible(true)
 
 
 func _refresh_car_crashes_toggle() -> void:
@@ -1370,17 +1456,127 @@ func _is_admin_player() -> bool:
 	var c = GameState.player_creature
 	return c != null and c.creature_name.to_upper() == "MOE"
 
+func _set_confirm_visible(on: bool) -> void:
+	if not _confirm_dimmer:
+		return
+	_confirm_dimmer.visible = on
+	_confirm_dimmer.mouse_filter = Control.MOUSE_FILTER_STOP if on else Control.MOUSE_FILTER_IGNORE
+
+
+## At least 48 client pixels, in HUD design units (short side maps to 720).
+func _min_tap_design() -> float:
+	var vp := get_viewport().get_visible_rect().size
+	var short := minf(vp.x, vp.y)
+	var scale := short / 720.0
+	if scale <= 0.01:
+		return 90.0
+	return maxf(64.0, ceilf(48.0 / scale))
+
+
+func _layout_admin_close() -> void:
+	if not _admin_close_btn:
+		return
+	var tap := _min_tap_design()
+	_admin_close_btn.custom_minimum_size = Vector2(tap, tap)
+	_admin_close_btn.anchor_left = 1.0
+	_admin_close_btn.anchor_top = 0.0
+	_admin_close_btn.anchor_right = 1.0
+	_admin_close_btn.anchor_bottom = 0.0
+	_admin_close_btn.offset_left = -10.0 - tap
+	_admin_close_btn.offset_top = 8.0
+	_admin_close_btn.offset_right = -10.0
+	_admin_close_btn.offset_bottom = 8.0 + tap
+
+
+func _close_admin_panel() -> void:
+	_set_confirm_visible(false)
+	if _admin_panel:
+		_admin_panel.visible = false
+	if _admin_dimmer:
+		_admin_dimmer.visible = false
+
+
+func _on_admin_dimmer_input(event: InputEvent) -> void:
+	var tap := false
+	if event is InputEventMouseButton:
+		tap = event.pressed and event.button_index == MOUSE_BUTTON_LEFT
+	elif event is InputEventScreenTouch:
+		tap = event.pressed
+	if not tap:
+		return
+	if _confirm_dimmer and _confirm_dimmer.visible:
+		return
+	_close_admin_panel()
+
+
+func _input(event: InputEvent) -> void:
+	# Close the admin sheet even if a full-rect child would swallow the X or
+	# a LineEdit would eat Escape before _unhandled_input.
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+		if _handle_cancel():
+			get_viewport().set_input_as_handled()
+		return
+	if event.is_action_pressed("ui_cancel"):
+		if _handle_cancel():
+			get_viewport().set_input_as_handled()
+		return
+	if not _admin_panel or not _admin_panel.visible:
+		return
+	if _confirm_dimmer and _confirm_dimmer.visible:
+		return
+	var tap := false
+	var pos := Vector2.ZERO
+	if event is InputEventMouseButton:
+		tap = event.pressed and event.button_index == MOUSE_BUTTON_LEFT
+		pos = event.position
+	elif event is InputEventScreenTouch:
+		tap = event.pressed
+		pos = event.position
+	if not tap or _admin_close_btn == null:
+		return
+	if _admin_close_btn.get_global_rect().grow(8.0).has_point(pos):
+		_close_admin_panel()
+		get_viewport().set_input_as_handled()
+
+
+func _handle_cancel() -> bool:
+	if _confirm_dimmer and _confirm_dimmer.visible:
+		_set_confirm_visible(false)
+		return true
+	if _admin_panel and _admin_panel.visible:
+		_close_admin_panel()
+		return true
+	if _menu_panel and _menu_panel.visible:
+		_menu_panel.visible = false
+		return true
+	return false
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	var cancel := event.is_action_pressed("ui_cancel")
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+		cancel = true
+	if not cancel:
+		return
+	if _handle_cancel():
+		get_viewport().set_input_as_handled()
+
+
 func _toggle_admin_panel() -> void:
 	# Guard: only MOE may open the admin panel, even if the button was somehow hit.
 	if not _is_admin_player():
-		_admin_panel.visible = false
+		_close_admin_panel()
 		return
-	_admin_panel.visible = not _admin_panel.visible
 	if _admin_panel.visible:
-		_refresh_profiles()
-		_refresh_logs()
-		_refresh_car_crashes_toggle()
-		_refresh_run_status()
+		_close_admin_panel()
+		return
+	_admin_panel.visible = true
+	if _admin_dimmer:
+		_admin_dimmer.visible = true
+	_refresh_profiles()
+	_refresh_logs()
+	_refresh_car_crashes_toggle()
+	_refresh_run_status()
 
 func _on_remove_all_money_pressed() -> void:
 	if not NetworkService.is_online():

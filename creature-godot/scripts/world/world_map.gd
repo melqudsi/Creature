@@ -849,16 +849,45 @@ func _add_landmark_label(text: String, tile: Vector2, parent: Node3D) -> void:
 	lbl.position = Vector3(tile.x * GameConfig.TILE_SIZE, 0.07, tile.y * GameConfig.TILE_SIZE)
 	parent.add_child(lbl)
 
-## Interactive/shapeshiftable objects (landfill starter junk + road traps).
-## These are the CLIENT-CONFIG fallback set: they render immediately (offline or
-## before the shared table exists). Once the Supabase world_objects table answers
-## a poll, `sync_world_objects()` swaps this set for the shared/persistent one.
+## Interactive/shapeshiftable objects used while offline (or before the first
+## shared-table poll). Matches the live seed groups — cash, city parked cars,
+## suburban driveways, ATMs, slice hazards — so a local session can reach
+## Stage 2. Once the Supabase world_objects table answers a poll,
+## sync_world_objects() swaps this set for the shared/persistent one.
 func _build_interactive_objects() -> void:
-	for entry in GameConfig.interactive_objects():
+	var used: Dictionary = {}
+	for entry in GameConfig.fallback_world_objects():
 		var tile: Vector2 = entry["tile"]
+		var key := "%d,%d" % [int(round(tile.x)), int(round(tile.y))]
+		if used.has(key):
+			var nudged := _fallback_nudge_tile(tile, used)
+			if nudged.x < 0.0:
+				continue
+			tile = nudged
+			key = "%d,%d" % [int(round(tile.x)), int(round(tile.y))]
+		used[key] = true
 		var wp := GameConfig.tile_to_world(tile)
 		var obj := _spawn_world_object(str(entry["key"]), Vector3(wp.x, 0, wp.z), _objects_root)
 		_fallback_interactive.append(obj)
+
+
+func _fallback_nudge_tile(tile: Vector2, used: Dictionary) -> Vector2:
+	var blocked := GameState.blocked_tiles
+	for rad in range(1, 4):
+		for dx in range(-rad, rad + 1):
+			for dy in range(-rad, rad + 1):
+				if dx == 0 and dy == 0:
+					continue
+				var t := Vector2(round(tile.x) + dx, round(tile.y) + dy)
+				var k := "%d,%d" % [int(t.x), int(t.y)]
+				if used.has(k):
+					continue
+				var ti := Vector2i(int(t.x), int(t.y))
+				if not GridNav.in_bounds(ti) or GridNav.is_blocked(ti, blocked, {}):
+					continue
+				return t
+	return Vector2(-1, -1)
+
 
 ## The Landfill Dump spawn zone: a tinted ground patch + scattered trash piles.
 func _build_landfill() -> void:

@@ -117,8 +117,16 @@ const PICKUP_GRACE_SEC := 2.0
 ## Below this (or a glancing hit) we slide off; the admin "Car crashes" toggle
 ## can disable wrecks entirely while objects stay solid.
 const MIN_CRASH_SPEED := 1.8
+## Buildings/trees need a committed ram: faster than a normal cruise-clip
+## and almost head-on. Autopilot contact is never lethal (see impact check).
+const MIN_BUILDING_CRASH_SPEED := 3.5
+const BUILDING_HEAD_ON_DOT := 0.72
+const HIJACK_LINGER_SEC := 1.5
 const UNSTUCK_COOLDOWN_SEC := 12.0
 var _unstuck_ready_msec := 0
+## True while Pyramid Autopilot (or a resumed Autopilot path) is steering.
+var _autopilot_active := false
+var _hijack_paused_id := ""
 
 var _move_dir := Vector2.ZERO
 var _move_target: Vector2 = Vector2(-1, -1)
@@ -550,7 +558,7 @@ func _update_transform(snap: bool, delta: float) -> void:
 	elif form_key == FormDefs.PYRAMID:
 		rotation.y = PYRAMID_FACING_Y
 
-func set_move_target(target: Vector2) -> void:
+func set_move_target(target: Vector2, autopilot: bool = false) -> void:
 	if is_dead or is_spawning:
 		return
 	if is_asleep:
@@ -570,6 +578,7 @@ func set_move_target(target: Vector2) -> void:
 		_descend_bear_perch()
 	_move_target = target
 	_path.clear()
+	_autopilot_active = autopilot
 	if is_moving:
 		_speed_ease = maxf(_speed_ease, 0.92)
 	if is_player:
@@ -589,19 +598,67 @@ func admin_teleport_to(tile: Vector2) -> void:
 	_update_transform(true, 0.0)
 	_sync_player_position(true)
 
+func _vehicle_path_clearance() -> float:
+	if not FormDefs.is_vehicle(form_key):
+		return 0.0
+	# House radius is 0.9, Altima 0.55 — keep a tile of air so the path
+	# doesn't clip a corner. Soft A* cost (not a hard inflate) so 2-tile
+	# streets with buildings on both sides stay usable.
+	return FormDefs.radius(form_key) + 0.95
+
+
+## Autopilot vehicle paths treat potholes as solid (inflated by radius).
+## Manual tap-to-drive still uses the raw blocked map so hole-traps work.
+func _path_blocked_tiles() -> Dictionary:
+	if not _autopilot_active or not FormDefs.is_vehicle(form_key):
+		return GameState.blocked_tiles
+	var blocked: Dictionary = GameState.blocked_tiles.duplicate()
+	var pad := maxi(1, int(ceilf(FormDefs.radius(form_key) + 0.35)))
+	for obj in GameState.world_objects:
+		if not is_instance_valid(obj) or obj.consumed:
+			continue
+		if obj.kind != "pothole" and obj.form_key != FormDefs.POTHOLE:
+			continue
+		var t := GameState.object_nav_tile(obj)
+		for dx in range(-pad, pad + 1):
+			for dy in range(-pad, pad + 1):
+				if dx * dx + dy * dy <= pad * pad + 1:
+					blocked[t + Vector2i(dx, dy)] = true
+	return blocked
+
+
 func _replan_path() -> void:
 	if _move_target.x < 0:
 		return
-	# Vehicles (Altima) and the MATA Bus are reckless: they ignore other units in
-	# pathfinding so they can ram aliens / drive into tree & pothole traps (kills
-	# resolve via proximity). They still route around solid trees/buildings.
+	# Vehicles ignore other units so they can ram aliens. Manual driving can
+	# still be aimed at tree / pothole traps (kills resolve via proximity).
+	# Autopilot treats potholes as blocked (inflated by the vehicle radius)
+	# so a Dump-to-Pyramid route will go around holes instead of dying in one.
+	# Buildings/trees already use clearance-aware routing.
 	var units: Dictionary = {} if FormDefs.ignores_units(form_key) else GameState.get_unit_tiles(creature_id)
-	_path = GridNav.find_path(
-		grid_pos,
-		_move_target,
-		GameState.blocked_tiles,
-		units
-	)
+	var clearance := _vehicle_path_clearance()
+	var blocked := _path_blocked_tiles()
+	var start := grid_pos
+	if clearance > 0.0:
+		var start_i := Vector2i(int(round(start.x)), int(round(start.y)))
+		if GridNav.tile_clearance(start_i, blocked) + 0.001 < clearance:
+			var roomy := GridNav.nearest_with_clearance(start_i, blocked, units, clearance)
+			if roomy.x >= 0 and roomy != start_i:
+				# Back out (or pull forward) to a roomy tile first, ignoring
+				# clearance so a tight Dump / driveway slot is escapable.
+				var back_out := GridNav.find_path(start, Vector2(roomy), blocked, units, 0.0)
+				var rest := GridNav.find_path(Vector2(roomy), _move_target, blocked, units, clearance)
+				_path = back_out
+				if not rest.is_empty():
+					if not _path.is_empty() and _path[_path.size() - 1].distance_to(rest[0]) < 0.15:
+						rest = rest.slice(1)
+					_path.append_array(rest)
+			else:
+				_path = GridNav.find_path(start, _move_target, blocked, units, clearance)
+		else:
+			_path = GridNav.find_path(start, _move_target, blocked, units, clearance)
+	else:
+		_path = GridNav.find_path(start, _move_target, blocked, units, 0.0)
 	if _path.is_empty():
 		if _has_reached_target():
 			_move_target = Vector2(-1, -1)
@@ -610,6 +667,10 @@ func _replan_path() -> void:
 	is_moving = true
 
 func _advance_along_path(delta: float) -> void:
+	if is_player:
+		_maybe_pause_for_hijack()
+		if _path.is_empty():
+			return
 	if _path.is_empty():
 		_finish_path()
 		return
@@ -806,6 +867,40 @@ func _pyramid_claimed() -> bool:
 ## prompt), advance an in-progress shapeshift, and resolve client-local kills.
 func is_protected() -> bool:
 	return is_spawning or _protect_left > 0.0
+
+
+## If the player is walking toward / through a stopped NPC car's front
+## zone, pause once so they can actually press Become. A later tap lets
+## them walk past the same car without being grabbed again.
+func _maybe_pause_for_hijack() -> void:
+	if not is_player or not is_alien_form() or is_dead or is_spawning:
+		return
+	var traffic := GameState.npc_traffic
+	if traffic == null or not is_instance_valid(traffic) or not traffic.has_method("yielding_vehicle_in_hold_zone"):
+		return
+	var v: Dictionary = traffic.yielding_vehicle_in_hold_zone(self)
+	if v.is_empty():
+		_hijack_paused_id = ""
+		return
+	var node: Node3D = v.get("node")
+	if node == null or not is_instance_valid(node):
+		return
+	var nid := str(node.get_instance_id())
+	if _hijack_paused_id == nid:
+		return
+	# Only pause when the current path is taking us past / through the car
+	# (a walk that is already heading away should not be grabbed).
+	if _move_target.x >= 0:
+		var my := _world_xz()
+		var car := Vector2(node.position.x, node.position.z)
+		var dest := GameConfig.tile_to_world(_move_target)
+		var dest_xz := Vector2(dest.x, dest.z)
+		if dest_xz.distance_to(my) > 0.05 and (dest_xz - my).dot(car - my) < 0.0:
+			return
+	_hijack_paused_id = nid
+	_stop_movement()
+	_move_target = Vector2(-1, -1)
+	_sync_player_position(false)
 
 
 func _update_player_interactions(delta: float) -> void:
@@ -1763,6 +1858,10 @@ func carried_tiers() -> Array:
 func is_carrying() -> bool:
 	return not _carried.is_empty()
 
+
+func carried_count() -> int:
+	return _carried.size()
+
 ## True if there is an eligible money object nearby we're allowed to pick up right
 ## now (drives the HUD "Pick Up" button visibility). A truck at capacity still
 ## shows the button next to money — pressing it explains why the bed is full.
@@ -1784,8 +1883,10 @@ func pickup_label() -> String:
 ## same-tier money object (either one on the ground nearby, or a second one we're
 ## carrying), so the player knows what's about to happen.
 func drop_label() -> String:
-	# Combining is retired — the button is always just Drop.
-	return "Drop"
+	var n := _carried.size()
+	if n <= 1:
+		return "Drop"
+	return "Drop %d" % n
 
 func _nearest_pickup() -> WorldObject:
 	if not is_player or is_dead or is_spawning:
@@ -2396,22 +2497,29 @@ func _descend_bear_perch() -> void:
 	position.y = 0.0
 	_bear_perch_pos = Vector3.ZERO
 
-func _vehicle_impact_is_lethal(other_pos: Vector2, other_radius: float, _other_kind: String) -> bool:
+func _vehicle_impact_is_lethal(other_pos: Vector2, other_radius: float, other_kind: String) -> bool:
 	if not GameState.car_crashes_enabled:
 		return false
-	# Potholes and moving vehicles can still wreck you, but only at speed.
+	var is_scenery := other_kind == "building" or other_kind == "tree"
+	# Autopilot-driven building/tree contact is always a bump — the path may
+	# still graze a corner in a tight lot, and dying for that is not fun.
+	if is_scenery and _autopilot_active:
+		return false
 	var spd := _current_speed() if is_moving else 0.0
-	if spd < MIN_CRASH_SPEED:
+	var min_speed := MIN_BUILDING_CRASH_SPEED if is_scenery else MIN_CRASH_SPEED
+	if spd < min_speed:
 		return false
 	var my := _world_xz()
 	var delta := my - other_pos
 	if delta.length_squared() < 0.0001:
 		return true
 	var normal := delta.normalized()
-	# Glancing / side-swipe: movement is mostly along the obstacle, not into it.
+	# Glancing / side-swipe / house-corner clip: movement is mostly along the
+	# obstacle, not into it. Buildings need a clearly committed head-on ram.
 	if _move_dir.length_squared() > 0.0001:
 		var toward := -normal
-		if absf(_move_dir.normalized().dot(toward)) < 0.45:
+		var need := BUILDING_HEAD_ON_DOT if is_scenery else 0.45
+		if absf(_move_dir.normalized().dot(toward)) < need:
 			return false
 	return true
 
@@ -2428,10 +2536,18 @@ func _vehicle_slide_off(other_pos: Vector2, other_radius: float) -> void:
 	grid_pos = Vector2(
 		new_world.x / GameConfig.TILE_SIZE - 0.5,
 		new_world.y / GameConfig.TILE_SIZE - 0.5)
+	var resume_auto := _autopilot_active
+	var dest := _move_target
 	_stop_movement()
-	_move_target = Vector2(-1, -1)
 	_update_transform(true, 0.0)
 	_sync_player_position(true)
+	# Keep Autopilot going: re-route from the slid position to the same goal
+	# so a bumped corner does not cancel the haul.
+	if resume_auto and dest.x >= 0:
+		set_move_target(dest, true)
+	else:
+		_move_target = Vector2(-1, -1)
+		_autopilot_active = false
 
 
 ## Teleport to the nearest roomy off-road tile. Keeps carried cash and most
@@ -2717,7 +2833,7 @@ func go_to_deposit_pad() -> void:
 	if not is_player or is_dead:
 		return
 	var tile := MemphisLayout.nearest_deposit_tile(grid_pos + Vector2(0.5, 0.5))
-	set_move_target(GameState.free_drop_tile(tile) if GameState.has_method("free_drop_tile") else tile)
+	set_move_target(GameState.free_drop_tile(tile) if GameState.has_method("free_drop_tile") else tile, true)
 
 
 func pyramid_haul_tiles() -> int:

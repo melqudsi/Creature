@@ -4,7 +4,18 @@ This is the build-by-build record of **Creature**, moved out of `README.md` on 2
 
 **Current rules and setup live in the topic docs** (`docs/gameplay-features.md`, `docs/architecture-networking.md`, `docs/build-deploy-testing.md`, and the rest of the routing table in [`_agent_index.md`](../_agent_index.md)). Later builds supersede earlier slice notes in this file — treat this as history, not the live design.
 
-The current shipped build is **`build 2026-12-04a`**.
+The current shipped build is **`build 2026-12-04b`**.
+
+## Playtest bugfixes for Autopilot, admin close, Drop, hamburger, hijack, and offline seed (`build 2026-12-04b`)
+
+Ships on the live run without a wipe (run 6 kept). No live `world_objects` reset; city parked cars/cash are only topped up via the existing non-wipe insert path if a floor top-up is needed.
+
+- **Vehicle Autopilot / tap-to-drive** — car-form paths keep building and tree clearance (soft A* cost, plus a back-out to a roomy tile from a tight start such as The Dump). Autopilot-driven building/tree contact is always a non-lethal bump, even with Car crashes ON. Tap-drive into a house corner at normal speed should slide or stop, not kill. Autopilot also routes around potholes (inflated by the vehicle radius); manual driving can still aim at a hole.
+- **Admin panel close** — the X is a direct top-right child of the panel (scale-aware 48-client-px target) so a full-rect overlay cannot eat the tap. Escape/back closes confirm, then the panel, then the menu. Tapping the outside dimmer also closes the panel.
+- **Action bar** — Drop is a smaller bottom-left control, away from Become on the right. Carrying 2+ stacks requires a second tap to confirm.
+- **Hamburger** — at least a 48x48 client-pixel tap target (about 90 design units in a 390-wide portrait window) that matches the visual; the name plate shifts to stay clear of it.
+- **Hijack window** — walking toward a target past a stopped NPC car pauses once in its front zone, and the Become prompt lingers about 1.5s after leaving the claim radius.
+- **Offline fallback world** — `GameConfig.fallback_world_objects()` now includes suburban and city parked cars plus the regional cash seed, so an offline session can reach Stage 2. The live database is unused in that mode.
 
 ## Friendlier hijacks, gold-rim drop-off, Unstuck, and a cleaned-up admin (`build 2026-12-04a`)
 

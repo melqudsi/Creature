@@ -24,7 +24,7 @@ const DEFAULT_CREATURE_NAME := "Creature"
 
 ## Visible build stamp so a loaded build can be identified at a glance.
 ## Keep this in sync with the build-stamp string in web/custom_shell.html.
-const BUILD_ID := "build 2026-12-04a"
+const BUILD_ID := "build 2026-12-04b"
 
 ## Landfill Dump: the spawn/respawn zone (now inside South Memphis — old-world
 ## coords + OLD_WORLD_OFFSET). All new players and respawns appear here.
@@ -93,8 +93,9 @@ static func landfill_spawn_tile() -> Vector2:
 	t.y = clampf(t.y, 1.0, MAP_H - 2.0)
 	return t
 
-## Interactive/shapeshiftable world objects: starter junk at the landfill plus a
-## few road traps out in the open so the kill matrix is testable solo.
+## Tiny always-on starter set (Dump junk + a couple of road traps). The live
+## seed and the offline fallback both include this, then add parked cars,
+## ATMs, cash, etc. — see fallback_world_objects().
 ## Tiles are OLD-WORLD coordinates, offset into South Memphis here.
 ## Each entry is {"key": <object key>, "tile": Vector2}. See WorldObject configs
 ## in world_map.gd for what each key does.
@@ -510,6 +511,22 @@ static func money_seed_objects() -> Array:
 		var rect: Rect2i = entry["rect"]
 		for _i in 15:
 			out.append({"key": "money_stack", "tile": random_open_tile_in_rect(rect)})
+	return out
+
+
+## Offline / pre-sync interactive set: same groups as the live world seed
+## (Dump junk, slice 5–9, suburban + Downtown/Midtown parked cars, cash).
+## Lets a local session reach Stage 2 without a live world_objects poll.
+static func fallback_world_objects() -> Array:
+	var out: Array = []
+	out.append_array(interactive_objects())
+	out.append_array(slice5_seed_objects())
+	out.append_array(slice6_seed_objects())
+	out.append_array(slice8_seed_objects())
+	out.append_array(slice9_seed_objects())
+	out.append_array(suburb_parked_vehicle_seed_objects())
+	out.append_array(city_parked_vehicle_seed_objects())
+	out.append_array(money_seed_objects())
 	return out
 
 ## Playable Memphis regions where money should appear (river + bridge excluded).

@@ -13,13 +13,13 @@ mouse_filter = 2
 script = ExtResource("1_hud")
 
 [node name="MenuButton" type="Button" parent="."]
-custom_minimum_size = Vector2(64, 52)
+custom_minimum_size = Vector2(64, 64)
 layout_mode = 0
-offset_left = 12.0
-offset_top = 12.0
-offset_right = 76.0
-offset_bottom = 64.0
-text = "≡"
+offset_left = 10.0
+offset_top = 10.0
+offset_right = 74.0
+offset_bottom = 74.0
+text = ""
 
 [node name="AnnounceButton" type="Button" parent="."]
 custom_minimum_size = Vector2(52, 52)
@@ -154,12 +154,6 @@ layout_mode = 2
 visible = false
 text = "Pick Up"
 
-[node name="DropButton" type="Button" parent="ActionBar"]
-custom_minimum_size = Vector2(188, 56)
-layout_mode = 2
-visible = false
-text = "Drop"
-
 [node name="BecomeButton" type="Button" parent="ActionBar"]
 custom_minimum_size = Vector2(188, 56)
 layout_mode = 2
@@ -177,6 +171,20 @@ custom_minimum_size = Vector2(188, 56)
 layout_mode = 2
 visible = false
 text = "Pop Out"
+
+[node name="DropButton" type="Button" parent="."]
+custom_minimum_size = Vector2(132, 44)
+layout_mode = 1
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 12.0
+offset_top = -92.0
+offset_right = 144.0
+offset_bottom = -48.0
+grow_vertical = 0
+visible = false
+text = "Drop"
 
 [node name="RegionLabel" type="Label" parent="."]
 layout_mode = 1

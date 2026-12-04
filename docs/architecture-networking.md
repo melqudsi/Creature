@@ -52,7 +52,7 @@ Positions are tile coords matching `creatures.x/y`. Types: interactive props (`a
 
 ### Seeding / reset
 
-`NetworkService.seed_world_objects()` seeds an empty world; per-slice top-up markers append missing groups to existing worlds (including Downtown/Midtown parked cars via `_maybe_seed_city_parked`, which inserts only missing tiles — safe on a live run). Admin **reset ALL world objects** wipes + reseeds from `_build_world_object_seed()` — **add new seed groups there** so reset/top-up stay complete. Seeds run a spreading pass (no shared tiles, no seeds inside solids) and avoid roads for parked vehicles/ATMs. A city-car floor top-up reseeds downtown/midtown parked cars if the count drops.
+The client-local fallback (`GameConfig.fallback_world_objects()` / `WorldMap._build_interactive_objects`) seeds the same groups (Dump junk, slices 5–9, suburban + Downtown/Midtown parked cars, and regional cash) so an offline session can reach Stage 2. Once a `world_objects` poll answers, the shared set replaces it. `NetworkService.seed_world_objects()` seeds an empty world; per-slice top-up markers append missing groups to existing worlds (including Downtown/Midtown parked cars via `_maybe_seed_city_parked`, which inserts only missing tiles — safe on a live run). Admin **reset ALL world objects** wipes + reseeds from `_build_world_object_seed()` — **add new seed groups there** so reset/top-up stay complete. Seeds run a spreading pass (no shared tiles, no seeds inside solids) and avoid roads for parked vehicles/ATMs. A city-car floor top-up reseeds downtown/midtown parked cars if the count drops.
 
 ## Power the Pyramid (`pyramid_runs` table)
 
