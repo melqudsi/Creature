@@ -113,6 +113,12 @@ const MONEY_PICKUP_RADIUS := 1.35
 const MONEY_COMBINE_RADIUS := 1.5
 const DROP_PICKUP_COOLDOWN_SEC := 2.75
 const PICKUP_GRACE_SEC := 2.0
+## Minimum on-foot/vehicle speed (tiles/s) to wreck on a tree, house, or car.
+## Below this (or a glancing hit) we slide off; the admin "Car crashes" toggle
+## can disable wrecks entirely while objects stay solid.
+const MIN_CRASH_SPEED := 1.8
+const UNSTUCK_COOLDOWN_SEC := 12.0
+var _unstuck_ready_msec := 0
 
 var _move_dir := Vector2.ZERO
 var _move_target: Vector2 = Vector2(-1, -1)
@@ -836,11 +842,16 @@ func _scan_shapeshift_target() -> void:
 			if d <= reach and d < best_d:
 				best_d = d
 				_nearby_object = obj
-		# No prop in range? A stopped NPC vehicle (braking for us) is claimable.
-		if _nearby_object == null:
-			var traffic := GameState.npc_traffic
-			if traffic != null and is_instance_valid(traffic):
-				_nearby_npc = traffic.claimable_vehicle(my)
+		# Stopped NPC vehicles (braking for us) and parked cars are the fun
+		# hijack targets — prefer them over a nearby cone / pothole / tree.
+		var traffic := GameState.npc_traffic
+		if traffic != null and is_instance_valid(traffic):
+			_nearby_npc = traffic.claimable_vehicle(my)
+		if not _nearby_npc.is_empty():
+			_nearby_object = null
+		elif _nearby_object != null and not FormDefs.is_vehicle(_nearby_object.form_key):
+			# Keep the scenery/prop target.
+			pass
 		if _nearby_object == null and _nearby_npc.is_empty():
 			var zoo := GameState.zoo_animals
 			if zoo != null and is_instance_valid(zoo) and zoo.has_method("claimable_animal"):
@@ -855,7 +866,7 @@ func _scan_shapeshift_target() -> void:
 	if _nearby_object != null:
 		display = FormDefs.display(_nearby_object.form_key)
 	elif not _nearby_npc.is_empty():
-		display = GameState.npc_traffic.vehicle_display(_nearby_npc)
+		display = "this %s" % GameState.npc_traffic.vehicle_display(_nearby_npc)
 	elif not _nearby_zoo_animal.is_empty():
 		display = GameState.zoo_animals.animal_display(_nearby_zoo_animal)
 	elif not _nearby_human.is_empty():
@@ -2281,6 +2292,12 @@ func _resolve_contacts() -> void:
 		if res.explode and obj.kind == "propane":
 			if not FormDefs.is_vehicle(form_key) or not is_moving:
 				continue
+		if res.die and FormDefs.is_vehicle(form_key) and not res.explode:
+			# Tree / house / car / pothole wrecks: optional, and never on a
+			# slow or glancing hit. Objects stay solid either way.
+			if not _vehicle_impact_is_lethal(Vector2(obj.position.x, obj.position.z), obj.radius, obj.kind):
+				_vehicle_slide_off(Vector2(obj.position.x, obj.position.z), obj.radius)
+				return
 		if res.die:
 			if res.explode:
 				GameState.explosion_requested.emit(obj.position, EXPLOSION_RADIUS)
@@ -2378,6 +2395,72 @@ func _descend_bear_perch() -> void:
 	grid_pos = Vector2(_bear_perch_pos.x, _bear_perch_pos.z)
 	position.y = 0.0
 	_bear_perch_pos = Vector3.ZERO
+
+func _vehicle_impact_is_lethal(other_pos: Vector2, other_radius: float, _other_kind: String) -> bool:
+	if not GameState.car_crashes_enabled:
+		return false
+	# Potholes and moving vehicles can still wreck you, but only at speed.
+	var spd := _current_speed() if is_moving else 0.0
+	if spd < MIN_CRASH_SPEED:
+		return false
+	var my := _world_xz()
+	var delta := my - other_pos
+	if delta.length_squared() < 0.0001:
+		return true
+	var normal := delta.normalized()
+	# Glancing / side-swipe: movement is mostly along the obstacle, not into it.
+	if _move_dir.length_squared() > 0.0001:
+		var toward := -normal
+		if absf(_move_dir.normalized().dot(toward)) < 0.45:
+			return false
+	return true
+
+
+func _vehicle_slide_off(other_pos: Vector2, other_radius: float) -> void:
+	var my := _world_xz()
+	var my_r := FormDefs.radius(form_key)
+	var delta := my - other_pos
+	if delta.length_squared() < 0.0001:
+		delta = -_move_dir if _move_dir.length_squared() > 0.0001 else Vector2(0, 1)
+	var n := delta.normalized()
+	var need := my_r + other_radius + 0.12
+	var new_world := other_pos + n * need
+	grid_pos = Vector2(
+		new_world.x / GameConfig.TILE_SIZE - 0.5,
+		new_world.y / GameConfig.TILE_SIZE - 0.5)
+	_stop_movement()
+	_move_target = Vector2(-1, -1)
+	_update_transform(true, 0.0)
+	_sync_player_position(true)
+
+
+## Teleport to the nearest roomy off-road tile. Keeps carried cash and most
+## forms; pops out of rooted ones (Pyramid, claimed house). Short cooldown.
+func request_unstuck() -> void:
+	if not is_player or is_dead or is_spawning:
+		GameState.show_toast("Can't Unstuck right now.")
+		return
+	var now := Time.get_ticks_msec()
+	if now < _unstuck_ready_msec:
+		var left := int(ceili(float(_unstuck_ready_msec - now) / 1000.0))
+		GameState.show_toast("Unstuck ready in %ds." % maxi(1, left))
+		return
+	if _bear_perched:
+		_descend_bear_perch()
+	# Rooted forms can't be dragged out of their tile — pop back to alien.
+	var rooted := form_key == FormDefs.PYRAMID
+	if form_key == FormDefs.HOUSE and _active_object and is_instance_valid(_active_object) 			and not _active_object.safe_owner.is_empty():
+		rooted = true
+	if rooted:
+		pop_out()
+	var blocked: Dictionary = GameState.blocked_tiles if GameState else {}
+	var tile := MemphisLayout.nearest_respawn_tile(grid_pos, blocked)
+	admin_teleport_to(tile)
+	_protect_left = maxf(_protect_left, 2.0)
+	_pickup_grace_left = maxf(_pickup_grace_left, 1.5)
+	_unstuck_ready_msec = now + int(UNSTUCK_COOLDOWN_SEC * 1000.0)
+	GameState.show_toast("Unstuck — you're clear.")
+
 
 ## Called by the world when an explosion goes off. Applies its lethal radius to
 ## THIS player only (client-local); aliens and vehicles nearby die.
@@ -2627,20 +2710,21 @@ func _update_auto_deposit() -> void:
 
 
 func _standing_on_deposit_pad() -> bool:
-	return grid_pos.distance_to(Vector2(MemphisLayout.DEPOSIT_PAD_TILE)) <= 1.15
+	return MemphisLayout.is_on_deposit_rim(grid_pos + Vector2(0.5, 0.5), 1.15)
 
 
 func go_to_deposit_pad() -> void:
 	if not is_player or is_dead:
 		return
-	var tile := Vector2(MemphisLayout.DEPOSIT_PAD_TILE)
+	var tile := MemphisLayout.nearest_deposit_tile(grid_pos + Vector2(0.5, 0.5))
 	set_move_target(GameState.free_drop_tile(tile) if GameState.has_method("free_drop_tile") else tile)
 
 
 func pyramid_haul_tiles() -> int:
 	if _deposit_charge() <= 0:
 		return -1
-	return int(round(grid_pos.distance_to(Vector2(MemphisLayout.DEPOSIT_PAD_TILE))))
+	var rim := MemphisLayout.nearest_rim_point(grid_pos + Vector2(0.5, 0.5))
+	return int(round((grid_pos + Vector2(0.5, 0.5)).distance_to(rim)))
 
 
 func can_deposit_now() -> bool:
@@ -2650,9 +2734,11 @@ func can_deposit_now() -> bool:
 		return false
 	if _deposit_charge() <= 0:
 		return false
-	var pad := Vector2(MemphisLayout.DEPOSIT_PAD_TILE)
 	var reach := RunManager.deposit_reach_tiles(self) if RunManager.is_available() else RunDefs.DEPOSIT_REACH_TILES
-	return grid_pos.distance_to(pad) <= reach
+	var pos := grid_pos + Vector2(0.5, 0.5)
+	if MemphisLayout.is_on_deposit_rim(pos, maxf(1.15, reach * 0.45)):
+		return true
+	return pos.distance_to(MemphisLayout.nearest_rim_point(pos)) <= reach
 
 
 func deposit_label() -> String:

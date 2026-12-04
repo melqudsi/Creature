@@ -25,9 +25,14 @@ const OLD_WORLD_RECT := Rect2i(20, 80, 32, 24)
 ## east of Front St with a clear pad (no road overlap, room for the wide base).
 const PYRAMID_TILE := Vector2i(27, 24)
 const PYRAMID_PAD := Rect2i(24, 21, 7, 7)
-## Walkable drop-off on the south plaza (y+ is south). Outside the blocked 3x3
-## (26..28, 23..25) and just past the Pyramid's 5.6-wide visual base.
+## Legacy south-side tile (kept as a fallback / docs pointer). Deposit now
+## works along the gold bottom rim on all four sides of the Pyramid — see
+## is_on_deposit_rim() / nearest_deposit_tile(). The visual plinth is 5.6
+## tiles wide (gold trim 5.7) around PYRAMID_TILE, just past the blocked 3x3
+## core (26..28, 23..25).
 const DEPOSIT_PAD_TILE := Vector2i(27, 27)
+## Half-extent of the gold plinth, in tiles, from the Pyramid tile center.
+const PYRAMID_RIM_HALF := 2.85
 ## Traffic-free plaza around the Pyramid and deposit pad. Starts one tile east
 ## of Front St (x=21-22) and one tile south of I-40 (y=18-19), and extends two
 ## tiles south of the deposit pad so Union Ave cannot graze depositors.
@@ -347,6 +352,61 @@ static func is_road(tile: Vector2i) -> bool:
 
 static func is_pyramid_plaza(tile: Vector2i) -> bool:
 	return PYRAMID_PLAZA.has_point(tile)
+
+
+## World-space / tile-space center of the Pyramid (tile center of PYRAMID_TILE).
+static func pyramid_center() -> Vector2:
+	return Vector2(PYRAMID_TILE) + Vector2(0.5, 0.5)
+
+
+## Closest point on the gold bottom-rim square (the plinth edge).
+static func nearest_rim_point(from: Vector2) -> Vector2:
+	var c := pyramid_center()
+	var rel := from - c
+	var hx := PYRAMID_RIM_HALF
+	var px := clampf(rel.x, -hx, hx)
+	var py := clampf(rel.y, -hx, hx)
+	var ax := hx - absf(px)
+	var ay := hx - absf(py)
+	if ax < ay:
+		px = hx * signf(px if px != 0.0 else (1.0 if rel.x >= 0.0 else -1.0))
+	else:
+		py = hx * signf(py if py != 0.0 else (1.0 if rel.y >= 0.0 else -1.0))
+	return c + Vector2(px, py)
+
+
+## True when a tile is on the walkable gold rim (PYRAMID_PAD minus the blocked 3x3 core).
+static func is_deposit_rim_tile(tile: Vector2i) -> bool:
+	if not PYRAMID_PAD.has_point(tile):
+		return false
+	if absi(tile.x - PYRAMID_TILE.x) <= 1 and absi(tile.y - PYRAMID_TILE.y) <= 1:
+		return false
+	return true
+
+
+## Standing / reach check in tile-space. A walkable pad tile, or close enough
+## to the gold perimeter, counts as "on the rim".
+static func is_on_deposit_rim(pos: Vector2, reach: float = 1.15) -> bool:
+	var ti := Vector2i(int(floor(pos.x)), int(floor(pos.y)))
+	if is_deposit_rim_tile(ti):
+		return true
+	return pos.distance_to(nearest_rim_point(pos)) <= reach
+
+
+## Walkable rim tile closest to `from` (for Autopilot / the haul arrow).
+static func nearest_deposit_tile(from: Vector2) -> Vector2:
+	var best := Vector2(DEPOSIT_PAD_TILE)
+	var best_d := INF
+	for y in range(PYRAMID_PAD.position.y, PYRAMID_PAD.position.y + PYRAMID_PAD.size.y):
+		for x in range(PYRAMID_PAD.position.x, PYRAMID_PAD.position.x + PYRAMID_PAD.size.x):
+			var ti := Vector2i(x, y)
+			if not is_deposit_rim_tile(ti):
+				continue
+			var d := from.distance_to(Vector2(ti) + Vector2(0.5, 0.5))
+			if d < best_d:
+				best_d = d
+				best = Vector2(ti)
+	return best
 
 
 ## True if a respawn/drop may sit here: on the map, not water, not a road, not solid.

@@ -48,11 +48,11 @@ Positions are tile coords matching `creatures.x/y`. Types: interactive props (`a
 - **Tombstones** — locally-deleted ids can't be resurrected by an in-flight poll (~15s). Call `_note_deleted(id)`.
 - **Per-request web bridge** — browser fetch responses are keyed by request id (overlapping requests used to cross responses and drop PATCHes).
 - **Self-repair** — rows claiming *you* carry/possess something you don't get PATCHed back to idle.
-- **Graceful degradation** — every optional table/column is probed (`_world_objects_available`, `_announcements_available`, `_pyramid_runs_available`, `_owner_name_column_available`, …); a missing migration logs a notice once and disables the feature, never crashes. Follow this pattern for new tables/columns.
+- **Graceful degradation** — every optional table/column is probed (`_world_objects_available`, `_announcements_available`, `_pyramid_runs_available`, `_game_settings_available`, `_owner_name_column_available`, …); a missing migration logs a notice once and disables the feature, never crashes. Follow this pattern for new tables/columns.
 
 ### Seeding / reset
 
-`NetworkService.seed_world_objects()` seeds an empty world; per-slice top-up markers append missing groups to existing worlds. Admin **reset ALL world objects** wipes + reseeds from `_build_world_object_seed()` — **add new seed groups there** so reset/top-up stay complete. Seeds run a spreading pass (no shared tiles, no seeds inside solids) and avoid roads for parked vehicles/ATMs.
+`NetworkService.seed_world_objects()` seeds an empty world; per-slice top-up markers append missing groups to existing worlds (including Downtown/Midtown parked cars via `_maybe_seed_city_parked`, which inserts only missing tiles — safe on a live run). Admin **reset ALL world objects** wipes + reseeds from `_build_world_object_seed()` — **add new seed groups there** so reset/top-up stay complete. Seeds run a spreading pass (no shared tiles, no seeds inside solids) and avoid roads for parked vehicles/ATMs. A city-car floor top-up reseeds downtown/midtown parked cars if the count drops.
 
 ## Power the Pyramid (`pyramid_runs` table)
 
@@ -61,6 +61,10 @@ Piggybacked on the 1.5s `_poll_remote_creatures` path, **after** `_poll_world_ob
 ## Announcements
 
 `public.announcements` (see `docs/supabase-backend.md` for the migration/REST commands). `NetworkService` polls the newest row every 30s (`ANNOUNCE_POLL_SEC`) and emits `announcement_received(id, message)`; the HUD popups unseen ids and persists acknowledgement locally (localStorage / `user://announcement_seen.txt`). `create_announcement(msg)` for the admin composer.
+
+## Game settings
+
+`public.game_settings` (key/value jsonb; `supabase/migration-game-settings.sql`). The client polls every ~20s and applies `car_crashes`. The admin toggle writes with upsert/PATCH. If the table is missing the toggle stays session-local (default ON) and a one-time log asks for the migration. Same graceful-degradation pattern as announcements.
 
 ## Architecture diagram
 

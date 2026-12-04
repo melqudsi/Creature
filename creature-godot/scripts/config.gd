@@ -24,7 +24,7 @@ const DEFAULT_CREATURE_NAME := "Creature"
 
 ## Visible build stamp so a loaded build can be identified at a glance.
 ## Keep this in sync with the build-stamp string in web/custom_shell.html.
-const BUILD_ID := "build 2026-12-03b"
+const BUILD_ID := "build 2026-12-04a"
 
 ## Landfill Dump: the spawn/respawn zone (now inside South Memphis — old-world
 ## coords + OLD_WORLD_OFFSET). All new players and respawns appear here.
@@ -323,6 +323,124 @@ static func suburb_parked_vehicle_seed_objects() -> Array:
 					placed += 1
 	return out
 
+
+
+
+## Parked, shapeshiftable cars along Downtown and Midtown curbs / lots / plazas
+## so Stage 1 players can Become a car without hiking to the burbs. No Karens
+## (suburbs-only by design). Every slot must pass vehicle_tile_clear (2.75
+## building / 2.15 tree, off roads and out of the Pyramid plaza).
+const CITY_PARKED_ALTIMA := 10
+const CITY_PARKED_CHARGER := 5
+const CITY_PARKED_TRUCK := 5
+
+
+static func city_parked_vehicle_seed_objects() -> Array:
+	var want := {
+		"altima": CITY_PARKED_ALTIMA,
+		"charger": CITY_PARKED_CHARGER,
+		"truck": CITY_PARKED_TRUCK,
+	}
+	# Downtown is smaller but needs a solid parked-car presence; Midtown gets the rest.
+	var region_quota := {"Downtown": 8, "Midtown": 12}
+	var slots := city_parked_vehicle_slots()
+	var suburb_used: Dictionary = {}
+	for entry in suburb_parked_vehicle_seed_objects():
+		var tile: Vector2 = entry["tile"]
+		suburb_used["%d,%d" % [int(tile.x), int(tile.y)]] = true
+	var by_region: Dictionary = {"Downtown": [], "Midtown": []}
+	for slot in slots:
+		var key := "%d,%d" % [slot.x, slot.y]
+		if suburb_used.has(key):
+			continue
+		var region := MemphisLayout.region_name(Vector2(slot))
+		if by_region.has(region):
+			by_region[region].append(slot)
+	var out: Array = []
+	var used: Dictionary = {}
+	var placed_kind: Dictionary = {"altima": 0, "charger": 0, "truck": 0}
+	var cycle: Array = ["altima", "altima", "charger", "truck"]
+	for region in ["Downtown", "Midtown"]:
+		var quota := int(region_quota[region])
+		var pool: Array = by_region[region]
+		if pool.is_empty():
+			continue
+		var i := 0
+		var placed := 0
+		var attempts := 0
+		while placed < quota and attempts < pool.size() * 3:
+			var tile: Vector2i = pool[i % pool.size()]
+			var key := "%d,%d" % [tile.x, tile.y]
+			i += 2 if region == "Downtown" else 3
+			attempts += 1
+			if used.has(key):
+				continue
+			# Next type that still has quota.
+			var typ := ""
+			for k in cycle:
+				if int(placed_kind[k]) < int(want[k]):
+					typ = k
+					break
+			if typ.is_empty():
+				break
+			used[key] = true
+			placed_kind[typ] = int(placed_kind[typ]) + 1
+			out.append({"key": typ, "tile": Vector2(tile), "free": false})
+			placed += 1
+	# Fill any leftover type quota from remaining slots in either region.
+	for typ in want.keys():
+		while int(placed_kind[typ]) < int(want[typ]):
+			var added := false
+			for region in ["Downtown", "Midtown"]:
+				for tile in by_region[region]:
+					var key := "%d,%d" % [tile.x, tile.y]
+					if used.has(key):
+						continue
+					used[key] = true
+					placed_kind[typ] = int(placed_kind[typ]) + 1
+					out.append({"key": typ, "tile": Vector2(tile), "free": false})
+					added = true
+					break
+				if added:
+					break
+			if not added:
+				break
+	return out
+
+
+## Deterministic curb / lot slots in Downtown and Midtown, already clearance-checked.
+static func city_parked_vehicle_slots() -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	var seen: Dictionary = {}
+	for r in MemphisLayout.ROADS:
+		var rect: Rect2i = r["rect"]
+		var horizontal: bool = rect.size.x >= rect.size.y
+		var candidates: Array[Vector2i] = []
+		if horizontal:
+			for x in range(rect.position.x, rect.position.x + rect.size.x):
+				candidates.append(Vector2i(x, rect.position.y - 1))
+				candidates.append(Vector2i(x, rect.position.y + rect.size.y))
+		else:
+			for y in range(rect.position.y, rect.position.y + rect.size.y):
+				candidates.append(Vector2i(rect.position.x - 1, y))
+				candidates.append(Vector2i(rect.position.x + rect.size.x, y))
+		for tile in candidates:
+			var key := "%d,%d" % [tile.x, tile.y]
+			if seen.has(key):
+				continue
+			var region := MemphisLayout.region_name(Vector2(tile))
+			if region != "Downtown" and region != "Midtown":
+				continue
+			if is_in_landfill(Vector2(tile)) or LANDFILL_RECT.grow(1).has_point(tile):
+				continue
+			if not MemphisLayout.vehicle_tile_clear(tile):
+				continue
+			seen[key] = true
+			out.append(tile)
+	out.sort_custom(func(a, b):
+		return (a.x * 131 + a.y * 17) < (b.x * 131 + b.y * 17)
+	)
+	return out
 
 
 # ---------------------------------------------------------------------------

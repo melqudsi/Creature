@@ -1048,10 +1048,15 @@ static func _build_pyramid() -> Node3D:
 	var base := BoxMesh.new()
 	base.size = Vector3(5.6, 0.16, 5.6)
 	root.add_child(_mesh_node(base, _mat(Color(0.22, 0.24, 0.28), 0.55, 0.35), Vector3(0, 0.08, 0)))
-	# Gold trim around the plinth.
+	# Gold trim around the plinth — this is the cash drop-off rim on every side.
 	var trim := BoxMesh.new()
-	trim.size = Vector3(5.7, 0.05, 5.7)
-	root.add_child(_mesh_node(trim, gold, Vector3(0, 0.17, 0)))
+	trim.size = Vector3(5.7, 0.07, 5.7)
+	var rim := gold.duplicate()
+	if rim is StandardMaterial3D:
+		(rim as StandardMaterial3D).emission_enabled = true
+		(rim as StandardMaterial3D).emission = Color(1.0, 0.82, 0.3)
+		(rim as StandardMaterial3D).emission_energy_multiplier = 1.15
+	root.add_child(_mesh_node(trim, rim, Vector3(0, 0.18, 0)))
 	return root
 
 ## Big-box store/warehouse (Kroger, FedEx hub, airport terminal): wide flat

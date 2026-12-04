@@ -27,6 +27,8 @@ signal death_zoom_requested(world_pos: Vector3)
 signal abduction_zoom_requested(duration_sec: float)
 ## Loot was deposited at the Pyramid: play the pad burst + floating "+X CHARGE!".
 signal deposit_burst_requested(world_pos: Vector3, amount: int)
+## Server-synced (or local fallback) gameplay toggles changed.
+signal game_settings_changed
 
 ## Slice 7: the dead player owns a safe house, so the HUD should show (true) or
 ## hide (false) the "Safe House / The Dump" respawn choice buttons.
@@ -55,6 +57,12 @@ var admin_logs: Array[String] = []
 var last_player_input_ms: int = 0
 ## MOE admin: tap-to-teleport instead of pathfinding (set from admin panel).
 var admin_test_mode := false
+## When true (the default), player-driven cars can wreck on trees/houses/cars
+## at speed. When false, those contacts are solid bumps — no death — and
+## objects stay barriers. Synced via public.game_settings when the migration
+## has been applied; otherwise this is a local admin flag.
+var car_crashes_enabled := true
+var game_settings_synced := false
 ## Interactive/solid props (trees, buildings, shapeshift sources). Scanned by the
 ## local player each frame for collisions/kills/shapeshift prompts.
 var world_objects: Array[WorldObject] = []
@@ -183,3 +191,13 @@ func add_admin_log(msg: String) -> void:
 	if admin_logs.size() > 80:
 		admin_logs.pop_front()
 	admin_log_added.emit(line)
+
+func set_car_crashes_enabled(enabled: bool, from_server: bool = false) -> void:
+	if car_crashes_enabled == enabled and (from_server or game_settings_synced):
+		if from_server:
+			game_settings_synced = true
+		return
+	car_crashes_enabled = enabled
+	if from_server:
+		game_settings_synced = true
+	game_settings_changed.emit()

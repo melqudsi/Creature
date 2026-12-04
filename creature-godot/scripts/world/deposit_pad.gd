@@ -17,10 +17,10 @@ var _apex_y := 2.35
 
 
 func _ready() -> void:
-	var pad := Vector2(MemphisLayout.DEPOSIT_PAD_TILE)
-	position = GameConfig.tile_to_world(pad)
-	position.y = 0.0
+	# Sit at the Pyramid itself — the gold bottom rim on all four sides is the pad.
 	_pyramid_origin = GameConfig.tile_to_world(Vector2(MemphisLayout.PYRAMID_TILE))
+	position = _pyramid_origin
+	position.y = 0.0
 	_build_pad()
 	_build_beacon()
 	RunManager.run_updated.connect(_on_run_updated)
@@ -71,28 +71,45 @@ func _process(delta: float) -> void:
 
 
 func _build_pad() -> void:
-	# Solid gold disc the player can stand on (walkable — we do not block this tile).
-	var disc := MeshInstance3D.new()
-	var cyl := CylinderMesh.new()
-	cyl.top_radius = 1.15
-	cyl.bottom_radius = 1.15
-	cyl.height = 0.05
-	disc.mesh = cyl
-	disc.material_override = _unshaded(Color(0.95, 0.78, 0.22, 0.92))
-	disc.position = Vector3(0, 0.03, 0)
-	add_child(disc)
-	_ring = disc
-	# Outer pulsing halo.
+	# Glowing gold rim around the Pyramid plinth (all four sides). The solid
+	# 5.7-wide gold trim already lives on the pyramid mesh; this overlay pulses
+	# so the drop-off band is obvious from any approach.
+	var half := MemphisLayout.PYRAMID_RIM_HALF
+	var thickness := 0.22
+	var len := half * 2.0 + 0.08
+	var gold := Color(0.95, 0.78, 0.22, 0.92)
+	for i in 4:
+		var bar := MeshInstance3D.new()
+		var box := BoxMesh.new()
+		if i < 2:
+			box.size = Vector3(len, 0.07, thickness)
+		else:
+			box.size = Vector3(thickness, 0.07, len)
+		bar.mesh = box
+		bar.material_override = _unshaded(gold)
+		var along := half + 0.02
+		match i:
+			0:
+				bar.position = Vector3(0, 0.20, along)
+			1:
+				bar.position = Vector3(0, 0.20, -along)
+			2:
+				bar.position = Vector3(along, 0.20, 0)
+			3:
+				bar.position = Vector3(-along, 0.20, 0)
+		add_child(bar)
+	# Soft pulsing halo just outside the rim.
 	_halo = MeshInstance3D.new()
 	var halo := TorusMesh.new()
-	halo.inner_radius = 1.15
-	halo.outer_radius = 1.45
+	halo.inner_radius = half - 0.05
+	halo.outer_radius = half + 0.28
 	_halo.mesh = halo
-	_halo.material_override = _unshaded(Color(0.35, 0.95, 1.0, 0.4))
-	_halo.position = Vector3(0, 0.05, 0)
+	_halo.material_override = _unshaded(Color(1.0, 0.85, 0.3, 0.4))
+	_halo.position = Vector3(0, 0.18, 0)
 	_halo.scale = Vector3(1, 0.08, 1)
 	add_child(_halo)
-	# Soft column over the pad so it reads from a distance.
+	_ring = _halo
+	# Soft column over the apex so the drop-off still reads from a distance.
 	_beam = MeshInstance3D.new()
 	var col := CylinderMesh.new()
 	col.top_radius = 0.18
@@ -106,9 +123,8 @@ func _build_pad() -> void:
 	_beam.material_override = bmat
 	_beam.position = Vector3(0, 1.65, 0)
 	add_child(_beam)
-	# Floating prompt.
 	_label = Label3D.new()
-	_label.text = "DEPOSIT CASH"
+	_label.text = "DEPOSIT CASH — ANY SIDE"
 	_label.font_size = 68
 	_label.modulate = Color(0.85, 0.98, 1.0)
 	_label.outline_modulate = Color(0.02, 0.04, 0.08, 1.0)
@@ -117,7 +133,6 @@ func _build_pad() -> void:
 	_label.no_depth_test = true
 	_label.position = Vector3(0, 1.9, 0)
 	add_child(_label)
-	# Down-pointing chevron.
 	_arrow = MeshInstance3D.new()
 	var prism := PrismMesh.new()
 	prism.size = Vector3(0.45, 0.35, 0.12)
@@ -187,7 +202,7 @@ func _apply_charge(_charge: int = 0) -> void:
 	if RunManager.is_blastoff():
 		_label.text = "BLASTOFF"
 	else:
-		_label.text = "DEPOSIT CASH"
+		_label.text = "DEPOSIT CASH — ANY SIDE"
 
 
 var _stage_rings: Array[MeshInstance3D] = []
@@ -330,9 +345,8 @@ func _on_deposit_burst(world_pos: Vector3, amount: int) -> void:
 	var fx := Node3D.new()
 	fx.position = Vector3(0, 0.4, 0)
 	# If the burst is at the pad (usual), use local origin; else world-space sibling.
-	var here := GameConfig.tile_to_world(Vector2(MemphisLayout.DEPOSIT_PAD_TILE))
-	if Vector2(world_pos.x, world_pos.z).distance_to(Vector2(here.x, here.z)) > 3.0:
-		fx.position = to_local(Vector3(world_pos.x, 0.4, world_pos.z))
+	# Burst at the actual deposit point (any side of the gold rim).
+	fx.position = to_local(Vector3(world_pos.x, 0.4, world_pos.z))
 	add_child(fx)
 	var pop := Label3D.new()
 	pop.text = "+%d  CHARGE!" % amount

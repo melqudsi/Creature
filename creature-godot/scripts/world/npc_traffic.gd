@@ -9,10 +9,13 @@ extends Node3D
 ## A moving NPC vehicle kills exactly what a moving player-driven one would
 ## (FormDefs.resolve_player_death) — crossing the street is now a hazard.
 ##
-## Slice 5: vehicles BRAKE for a player standing in their lane. While one is
-## stopped an alien can shapeshift into it (it converts into a shared world
-## object). But NPC drivers have Memphis patience: block one too long and it
-## drives THROUGH you.
+## Vehicles BRAKE early for a player in/near their lane (look-ahead scales
+## with speed so they stop before the bumper reaches you). A stopped or
+## decelerating car is a harmless bump — only a car genuinely moving at speed
+## into a player can kill, and the lethal hitbox is smaller than the model so
+## grazes don't count. While yielded, the car holds, flashes hazards, and
+## invites a hijack ("Become this car!"). It stays stopped while you are in
+## the danger zone, plus a short grace after you leave, then eases away.
 
 const TARGET_ALTIMAS := 26
 const TARGET_BUSES := 5
@@ -28,21 +31,35 @@ const SPAWN_GRACE_SEC := 2.0
 ## Lanes sit half a tile either side of the divider on a 2-tile road.
 const LANE_OFFSET := 0.5
 
-## How far ahead (tiles) a vehicle scans for a player in its lane.
-const STOP_LOOKAHEAD := 2.4
+## Minimum look-ahead (tiles) for a player in the lane. Actual look-ahead is
+## max(this, stopping distance at current/cruise speed + a bumper buffer).
+const STOP_LOOKAHEAD_MIN := 3.2
+## Extra tiles added on top of v^2/(2a) so the bumper stops short of the player.
+const STOP_BUFFER := 2.15
 ## Lateral distance from the lane line that still counts as "in the way".
-const STOP_LATERAL := 0.8
-## How long a vehicle waits at a full stop before driving through the player.
-const PATIENCE_SEC := 4.0
+const STOP_LATERAL := 1.05
+## Wider lateral window used to KEEP an already-yielding car stopped (walking
+## up from the side to hijack should not let it roll).
+const HOLD_LATERAL := 1.35
+## How long after the player leaves the danger zone before the car eases away.
+const RESUME_GRACE_SEC := 3.0
+## NPC-vs-NPC only: how long a vehicle waits on another car before it goes.
+const NPC_PATIENCE_SEC := 6.0
 ## How long after a crash (pothole / propane ram) before a replacement spawns.
 const CRASH_RESPAWN_SEC := 12.0
-const ACCEL := 2.6         # tiles/s^2 pulling away
-const BRAKE := 7.0         # tiles/s^2 stopping (must out-brake STOP_LOOKAHEAD)
+const ACCEL := 1.8         # tiles/s^2 pulling away (gentle ramp)
+const BRAKE := 9.5         # tiles/s^2 stopping (must out-brake look-ahead)
+const BRAKE_CLOSE := 14.0  # harder stop when the player is inside stopping distance
 ## Below this speed a vehicle is harmless and claimable (matches the
 ## "parked vehicles are safe" rule).
 const SAFE_SPEED := 0.35
+## Contact below this speed is never lethal, even if the car is not yet stopped.
+const LETHAL_SPEED := 1.25
+## Lethal hitbox is this fraction of the visual radius (grazes / side-brushes
+## against the model don't kill).
+const LETHAL_RADIUS_SCALE := 0.62
 ## An alien must be this close to a stopped vehicle to Become it.
-const CLAIM_RADIUS := 1.6
+const CLAIM_RADIUS := 2.15
 
 var _vehicles: Array[Dictionary] = []
 var _roads: Array[Dictionary] = []
@@ -176,6 +193,7 @@ func _make_node(type_key: String) -> Node3D:
 	var node := Node3D.new()
 	var visual := "mata_bus" if type_key == "bus" else type_key
 	node.add_child(ObjectMesh.build(visual))
+	_attach_vehicle_lights(node, type_key)
 	add_child(node)
 	return node
 
@@ -222,22 +240,45 @@ func _process(delta: float) -> void:
 		var road: Dictionary = v["road"]
 		var length := float(road["length"])
 		v["grace"] = maxf(0.0, float(v.get("grace", 0.0)) - delta)
-		# Brake for a live player OR another vehicle in our lane — until
-		# patience runs out, then the driver leans on the horn and goes.
-		var blocked := (player_ok and _player_in_path(v, player)) or _npc_in_path(v)
+		# Brake for a live player in/near the lane, or another vehicle ahead.
+		# Never drive through a player — hold while they are in the danger
+		# zone, plus RESUME_GRACE_SEC after they leave, then ease away.
+		var player_block := player_ok and _player_in_path(v, player)
+		var player_hold := player_ok and _player_in_hold_zone(v, player)
+		var npc_block := _npc_in_path(v)
 		var target_speed: float = float(v["speed"])
-		if blocked:
-			v["wait"] = float(v["wait"]) + delta
-			if float(v["wait"]) < PATIENCE_SEC:
+		var yielding := false
+		if player_block or player_hold:
+			v["wait"] = float(v.get("wait", 0.0)) + delta
+			v["resume_hold"] = RESUME_GRACE_SEC
+			yielding = true
+			target_speed = 0.0
+		elif float(v.get("resume_hold", 0.0)) > 0.0:
+			v["resume_hold"] = float(v["resume_hold"]) - delta
+			v["wait"] = 0.0
+			yielding = true
+			target_speed = 0.0
+		elif npc_block:
+			v["wait"] = float(v.get("wait", 0.0)) + delta
+			if float(v["wait"]) < NPC_PATIENCE_SEC:
+				yielding = true
 				target_speed = 0.0
 		else:
 			v["wait"] = 0.0
 		var cur := float(v["cur_speed"])
+		var brake_a := BRAKE
+		if yielding and player_ok:
+			var ahead := _player_ahead_dist(v, player)
+			var need := stopping_distance(cur, BRAKE) + 0.8
+			if ahead >= 0.0 and ahead < need:
+				brake_a = BRAKE_CLOSE
 		if cur < target_speed:
 			cur = minf(cur + ACCEL * delta, target_speed)
 		else:
-			cur = maxf(cur - BRAKE * delta, target_speed)
+			cur = maxf(cur - brake_a * delta, target_speed)
 		v["cur_speed"] = cur
+		v["yielding"] = yielding
+		_update_vehicle_lights(v, yielding or cur < SAFE_SPEED * 2.0, cur <= SAFE_SPEED)
 		v["along"] = float(v["along"]) + cur * float(v["dir"]) * delta
 		# Never enter the Pyramid plaza, even if a road rect were stale.
 		if _along_in_plaza(road, float(v["along"])):
@@ -251,12 +292,54 @@ func _process(delta: float) -> void:
 			v["along"] = 0.6
 			v["dir"] = 1
 		_place(v, false)
-		# A crawling/stopped vehicle is harmless (parked-vehicle rule).
+		# ATM rams still need a moving vehicle; kills use the stricter lethal test.
 		if cur > SAFE_SPEED:
-			if player_ok:
-				_check_kill(v, player)
 			_check_atm_strike(v)
+		if player_ok:
+			_check_kill(v, player)
 	_resolve_npc_collisions()
+
+## Stopping distance in tiles at `speed` tiles/s with deceleration `brake`.
+static func stopping_distance(speed: float, brake: float = BRAKE) -> float:
+	var a := maxf(brake, 0.001)
+	return (speed * speed) / (2.0 * a)
+
+
+## Look-ahead (tiles) that scales with the faster of current and cruise speed.
+static func look_ahead_tiles(cur_speed: float, cruise_speed: float, vehicle_radius: float) -> float:
+	var spd := maxf(cur_speed, cruise_speed)
+	return maxf(STOP_LOOKAHEAD_MIN, stopping_distance(spd, BRAKE) + STOP_BUFFER + vehicle_radius)
+
+
+## True when a kill should register: the car is genuinely moving at speed into
+## the player (not stopped, not decelerating/yielding), the contact is inside
+## the shrunk lethal radius, and the car is closing.
+static func is_lethal_hit(cur_speed: float, yielding: bool, dist: float, lethal_radius: float, closing: bool) -> bool:
+	if yielding:
+		return false
+	if cur_speed < LETHAL_SPEED:
+		return false
+	if not closing:
+		return false
+	return dist <= lethal_radius
+
+
+func _lane_metrics(v: Dictionary, other_pos: Vector3) -> Vector2:
+	var node: Node3D = v["node"]
+	if not is_instance_valid(node):
+		return Vector2(999.0, 999.0)
+	var road: Dictionary = v["road"]
+	var dir := float(v["dir"])
+	var ahead: float
+	var lateral: float
+	if road["horizontal"]:
+		ahead = (other_pos.x - node.position.x) * dir
+		lateral = absf(other_pos.z - node.position.z)
+	else:
+		ahead = (other_pos.z - node.position.z) * dir
+		lateral = absf(other_pos.x - node.position.x)
+	return Vector2(ahead, lateral)
+
 
 ## True when the player stands within the vehicle's forward stopping zone.
 ## Drivers never brake for a pothole — nobody sees a hole in the road until
@@ -264,20 +347,25 @@ func _process(delta: float) -> void:
 func _player_in_path(v: Dictionary, player: Creature) -> bool:
 	if FormDefs.kind(player.form_key) == "pothole":
 		return false
-	var node: Node3D = v["node"]
-	var road: Dictionary = v["road"]
-	var dir := float(v["dir"])
-	var ahead: float
-	var lateral: float
-	if road["horizontal"]:
-		ahead = (player.position.x - node.position.x) * dir
-		lateral = absf(player.position.z - node.position.z)
-	else:
-		ahead = (player.position.z - node.position.z) * dir
-		lateral = absf(player.position.x - node.position.x)
+	var m := _lane_metrics(v, player.position)
 	var front := _vehicle_radius(v)
-	return ahead > front * 0.5 and ahead < STOP_LOOKAHEAD * GameConfig.TILE_SIZE \
-		and lateral < STOP_LATERAL * GameConfig.TILE_SIZE
+	var look := look_ahead_tiles(float(v.get("cur_speed", 0.0)), float(v.get("speed", ALTIMA_SPEED)), front) * GameConfig.TILE_SIZE
+	return m.x > front * 0.25 and m.x < look and m.y < STOP_LATERAL * GameConfig.TILE_SIZE
+
+
+## Stay stopped if the player is still in front or beside the bumper (hijack).
+func _player_in_hold_zone(v: Dictionary, player: Creature) -> bool:
+	if FormDefs.kind(player.form_key) == "pothole":
+		return false
+	var m := _lane_metrics(v, player.position)
+	var front := _vehicle_radius(v)
+	var hold_ahead := maxf(2.4, look_ahead_tiles(float(v.get("cur_speed", 0.0)), float(v.get("speed", ALTIMA_SPEED)), front) * 0.6) * GameConfig.TILE_SIZE
+	return m.x > -front * 0.4 and m.x < hold_ahead and m.y < HOLD_LATERAL * GameConfig.TILE_SIZE
+
+
+func _player_ahead_dist(v: Dictionary, player: Creature) -> float:
+	return _lane_metrics(v, player.position).x
+
 
 ## True when another NPC vehicle sits in our forward stopping zone (same lane,
 ## or crossing traffic directly ahead). The lateral window is tighter than the
@@ -304,7 +392,7 @@ func _npc_in_path(v: Dictionary) -> bool:
 		else:
 			ahead = (onode.position.z - node.position.z) * dir
 			lateral = absf(onode.position.x - node.position.x)
-		if ahead > front * 0.5 and ahead < STOP_LOOKAHEAD * GameConfig.TILE_SIZE \
+		if ahead > front * 0.5 and ahead < look_ahead_tiles(float(v.get("cur_speed", 0.0)), float(v.get("speed", ALTIMA_SPEED)), front) * GameConfig.TILE_SIZE \
 				and lateral < 0.6 * GameConfig.TILE_SIZE:
 			return true
 	return false
@@ -370,10 +458,22 @@ func _check_atm_strike(v: Dictionary) -> void:
 
 func _check_kill(v: Dictionary, player: Creature) -> void:
 	var node: Node3D = v["node"]
-	var d := Vector2(node.position.x, node.position.z).distance_to(
-		Vector2(player.position.x, player.position.z))
+	if not is_instance_valid(node):
+		return
+	var ppos := Vector2(player.position.x, player.position.z)
+	var npos := Vector2(node.position.x, node.position.z)
+	var d := npos.distance_to(ppos)
 	var vehicle_r := _vehicle_radius(v)
-	if d > vehicle_r + FormDefs.radius(player.form_key):
+	var cur := float(v.get("cur_speed", 0.0))
+	var yielding := bool(v.get("yielding", false)) or cur <= SAFE_SPEED
+	# Walking into a stopped / braking car is a bump, never a kill.
+	if yielding:
+		return
+	# Shrunk lethal hitbox vs the visual model; grazes don't count.
+	var lethal_r := vehicle_r * LETHAL_RADIUS_SCALE + FormDefs.radius(player.form_key) * 0.7
+	var m := _lane_metrics(v, player.position)
+	var closing := m.x > 0.0 and cur >= LETHAL_SPEED
+	if not is_lethal_hit(cur, yielding, d, lethal_r, closing):
 		return
 	# Driving over a player-pothole wrecks the VEHICLE, not the pothole.
 	if FormDefs.kind(player.form_key) == "pothole":
@@ -455,7 +555,10 @@ func claimable_vehicle(pos: Vector2) -> Dictionary:
 	var best: Dictionary = {}
 	var best_d := CLAIM_RADIUS * GameConfig.TILE_SIZE
 	for v in _vehicles:
-		if float(v["cur_speed"]) > SAFE_SPEED * 0.5:
+		# Claimable while stopped or still easing to a stop (yielding).
+		if float(v["cur_speed"]) > SAFE_SPEED and not bool(v.get("yielding", false)):
+			continue
+		if float(v["cur_speed"]) > SAFE_SPEED * 1.1:
 			continue
 		var node: Node3D = v["node"]
 		var d := pos.distance_to(Vector2(node.position.x, node.position.z))
@@ -480,7 +583,10 @@ func vehicle_world_pos(v: Dictionary) -> Vector3:
 	return node.position
 
 func is_vehicle_claimable(v: Dictionary) -> bool:
-	return not v.is_empty() and _vehicles.has(v) and float(v["cur_speed"]) <= SAFE_SPEED
+	if v.is_empty() or not _vehicles.has(v):
+		return false
+	var cur := float(v.get("cur_speed", 0.0))
+	return cur <= SAFE_SPEED or (bool(v.get("yielding", false)) and cur <= SAFE_SPEED * 1.1)
 
 ## Remove the NPC from local traffic (the claimer converts it into a shared
 ## world object) and respawn a fresh one elsewhere so traffic density holds.
@@ -536,4 +642,78 @@ func _vehicle_radius(v: Dictionary) -> float:
 	if str(v.get("type_key", "")) == "truck":
 		return 0.65
 	return 0.55
+
+func _attach_vehicle_lights(node: Node3D, type_key: String) -> void:
+	var half_z := 0.72
+	match type_key:
+		"bus":
+			half_z = 1.05
+		"truck":
+			half_z = 0.95
+		"charger":
+			half_z = 0.74
+		_:
+			half_z = 0.70
+	var lights := Node3D.new()
+	lights.name = "YieldLights"
+	node.add_child(lights)
+	for side in [-1.0, 1.0]:
+		var lamp := MeshInstance3D.new()
+		var box := BoxMesh.new()
+		box.size = Vector3(0.12, 0.07, 0.06)
+		lamp.mesh = box
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.albedo_color = Color(0.25, 0.04, 0.04, 1.0)
+		mat.emission_enabled = true
+		mat.emission = Color(0.9, 0.08, 0.05)
+		mat.emission_energy_multiplier = 0.0
+		lamp.material_override = mat
+		lamp.position = Vector3(0.22 * side, 0.28, half_z)
+		lights.add_child(lamp)
+	var prompt := Label3D.new()
+	prompt.name = "HijackPrompt"
+	prompt.text = "Become this car!"
+	prompt.font_size = 52
+	prompt.modulate = Color(1.0, 0.9, 0.25, 1.0)
+	prompt.outline_modulate = Color(0.05, 0.04, 0.02, 1.0)
+	prompt.outline_size = 12
+	prompt.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	prompt.no_depth_test = true
+	prompt.position = Vector3(0, 1.55, 0)
+	prompt.visible = false
+	node.add_child(prompt)
+
+
+func _update_vehicle_lights(v: Dictionary, braking: bool, stopped: bool) -> void:
+	var node: Node3D = v.get("node")
+	if node == null or not is_instance_valid(node):
+		return
+	var lights := node.get_node_or_null("YieldLights")
+	if lights:
+		var pulse := 1.0
+		if stopped:
+			pulse = 0.35 + 0.65 * (0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.012))
+		elif braking:
+			pulse = 1.0
+		else:
+			pulse = 0.0
+		for lamp in lights.get_children():
+			if lamp is MeshInstance3D:
+				var mat := (lamp as MeshInstance3D).material_override as StandardMaterial3D
+				if mat:
+					mat.emission_energy_multiplier = 2.4 * pulse
+					mat.albedo_color = Color(0.95, 0.1, 0.06, 1.0) if pulse > 0.05 else Color(0.25, 0.04, 0.04, 1.0)
+	var prompt := node.get_node_or_null("HijackPrompt")
+	if prompt:
+		var show := stopped
+		var player := GameState.player_creature
+		if show and player != null and is_instance_valid(player) and player.is_alien_form() and not player.is_dead:
+			var d := Vector2(node.position.x, node.position.z).distance_to(Vector2(player.position.x, player.position.z))
+			show = d <= CLAIM_RADIUS * GameConfig.TILE_SIZE
+		else:
+			show = false
+		prompt.visible = show
+		if show:
+			(prompt as Label3D).text = "Become this %s!" % vehicle_display(v)
 

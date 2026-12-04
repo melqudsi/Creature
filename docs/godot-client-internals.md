@@ -18,17 +18,17 @@ Godot **4.7+**, Forward+. Main scene `scenes/main.tscn`. Use `class_name` + type
 | `scripts/autoload/game_sfx.gd` | Autoload `GameSfx`: procedural 16-bit PCM SFX (spawn, pickup, shapeshift, death, explosion, ATM, stage-up, error, deposit) plus a menu mute toggle |
 
 | `scripts/ui/pyramid_hud.gd` (+ `scenes/ui/pyramid_hud.tscn`) | Beacon Charge bar (centered under the top ? help button, y≈80), dynamic objective via `current_objective_text()`, Overdrive indicator, Blastoff recap + Start New Run (`run_reset` hides the recap and refreshes Stage 1) |
-| `scripts/world/deposit_pad.gd` | Walkable gold/cyan drop-off pad at `DEPOSIT_PAD_TILE` (27, 27), floating label always set to `"DEPOSIT CASH"` unless `is_blastoff()` (`"BLASTOFF"`), charge-scaled Pyramid beacon beam, deposit burst FX; listens to `run_reset` so a new run never leaves a leftover Blastoff label |
+| `scripts/world/deposit_pad.gd` | Glowing gold rim around the Pyramid plinth (all four sides), label `"DEPOSIT CASH — ANY SIDE"` unless `is_blastoff()` (`"BLASTOFF"`), charge-scaled Pyramid beacon beam, deposit burst FX at the actual rim; listens to `run_reset` so a new run never leaves a leftover Blastoff label |
 | `scripts/forms/form_defs.gd` | `FormDefs`: per-form speed/radius/kind/visual, carry rules, kill matrix, death lines |
 | `scripts/forms/object_mesh.gd` | `ObjectMesh`: procedural meshes shared by props + shapeshifted players; human rig + `animate_biped` |
 | `scripts/units/creature.gd` | Player/remote creature: movement, shapeshift, contacts/kills, carrying, specials, house actions, death |
 | `scripts/world/world_map.gd` | Map build, object spawn/sync, explosions, transient FX, occlusion fade, safe-house index |
 | `scripts/world/world_object.gd` | Shared object node: money labels, safe-house/Big-House segments, window glow, occlusion fade. Has no `state` field — idle vs carried is `is_idle_on_ground()` (`consumed` + `carried_by`). |
-| `scripts/world/memphis_layout.gd` | `MemphisLayout`: regions, roads, landmarks, scatter (fixed seed) |
+| `scripts/world/memphis_layout.gd` | `MemphisLayout`: regions, roads, landmarks, scatter (fixed seed), deposit rim / `nearest_deposit_tile()`, vehicle clearance, respawn |
 | `scripts/world/grid_nav.gd` | A* pathfinding (8-dir, LOS simplification) around `GameState.blocked_tiles` (a Dictionary — perf) |
-| `scripts/world/npc_traffic.gd` / `npc_humans.gd` / `zoo_animals.gd` | Client-local NPCs (traffic / pedestrians / zoo) |
+| `scripts/world/npc_traffic.gd` / `npc_humans.gd` / `zoo_animals.gd` | Client-local NPCs. Traffic uses speed-scaled look-ahead braking, a hijack hold + 3s resume grace, shrunk lethal hitbox, hazard lights, and a Become prompt. |
 | `scripts/camera/rts_camera.gd` | Tap-to-move, pinch/wheel zoom, follow, death/abduction zoom |
-| `scripts/ui/sc2_hud.gd` (+ `scenes/ui/sc2_hud.tscn`) | HUD buttons, menu dropdown (incl. SFX mute), announcement popup, admin panel, respawn choice, toasts, proximity hints, Pyramid Autopilot when carrying cash, viewport-edge Pyramid arrow when carrying loot, Drop cooldown toast |
+| `scripts/ui/sc2_hud.gd` (+ `scenes/ui/sc2_hud.tscn`) | HUD buttons, menu dropdown (Unstuck, SFX mute, MOE Admin), announcement popup, redesigned admin panel, respawn choice, toasts, proximity hints, Pyramid Autopilot to the nearest rim, viewport-edge Pyramid arrow, Drop cooldown toast |
 | `scripts/ui/creature_create.gd` / `pattern_pad.gd` | Onboarding (login/register/continue) + 3×3 pattern lock |
 | `scripts/debug/pain_test.gd` | Mobile stress-test spawner |
 | `web/custom_shell.html` | PWA shell, splash/loading UI, dev mode, `CreatureNet` fetch/localStorage bridge |
@@ -36,16 +36,16 @@ Godot **4.7+**, Forward+. Main scene `scenes/main.tscn`. Use `class_name` + type
 
 ## HUD (`sc2_hud.gd`)
 
-The top-left menu dropdown uses `z_index = 80` and an opaque dark panel style so `Sign Out` / `Admin` / `SFX` render in front of the Beacon Charge bar on narrow mobile viewports.
+The top-left menu dropdown uses `z_index = 80` and an opaque dark panel style so `Unstuck` / `Sign Out` / `Admin` / `SFX` render in front of the Beacon Charge bar on narrow mobile viewports.
 
 
 - Action buttons live in `$ActionBar` (tscn): Become, Special, Pop Out, Pick Up, Drop, Steal, Eat, House (contextual Upgrade/Take Vault/Rob), plus code-built Deposit / Overdrive / personal-upgrade / smoker-upgrade buttons. `house_action()` and money-button updates are throttled to **5 Hz** (every 0.2s) in `_process`.
-- While carrying depositable loot, a cyan **Haul to the Pyramid · N tiles** button sits above the action bar and calls `Creature.go_to_deposit_pad()`. Within 2.5 tiles of the pad, a large gold **DEPOSIT (+X)** / **ON THE PAD** banner also appears (in addition to auto-deposit when you actually step on the pad). Both must stay registered in `consumes_pointer_at()`.
+- While carrying depositable loot, a cyan **Haul to the Pyramid · N tiles** button sits above the action bar and calls `Creature.go_to_deposit_pad()`. Within reach of the gold rim, a large gold **DEPOSIT (+X)** / **ON THE RIM** banner also appears (in addition to auto-deposit when you actually step on the rim). Autopilot and the haul arrow target the nearest rim point. Both must stay registered in `consumes_pointer_at()`.
 - `pyramid_hud.tscn` is instanced by `sc2_hud.gd` and must stay registered in `consumes_pointer_at()` (especially the Blastoff recap / Start New Run button). The charge bar is offset below the top-left menu / top-right announcement buttons so they no longer overlap.
-- Top-left **menu button** (code-drawn hamburger icon) → dropdown with Sign Out + MOE-only Admin. Top-right **loudspeaker button** (code-drawn megaphone icon) re-opens the latest announcement. Icons are procedural `ImageTexture`s because the theme font has no emoji/symbol glyphs.
+- Top-left **menu button** (code-drawn hamburger icon) → dropdown with Unstuck (all players, 12s cooldown), Sign Out, and MOE-only Admin. Top-right **loudspeaker button** (code-drawn megaphone icon) re-opens the latest announcement. Icons are procedural `ImageTexture`s because the theme font has no emoji/symbol glyphs.
 - **Announcement popup** is a `PanelContainer` that auto-sizes to the message (label wrap width ~500px) and re-centers a frame after the text is set (`_center_announcement_panel`).
 - **Every tappable control must be registered in `consumes_pointer_at()`** or taps on it will also move the creature.
-- Admin panel (MOE only, `_is_admin_player()`): built in code in `_build_admin_panel()`; includes close X, test mode, pain test, money tools, world reset, **Reset Pyramid Run / grant charge / force ATM reseed**, announcement broadcast, profile list (last-login timestamps) + delete, logs, clear-session.
+- Admin panel (MOE only, `_is_admin_player()`): redesigned in `_build_admin_panel()` as a scrollable portrait/landscape sheet with sections Gameplay (Car crashes toggle, test mode), World (money tools, world reset, ATM reseed), Run (status line, Reset Pyramid Run, grant charge), Broadcast, Players (profiles + delete, clear session), and Debug (pain test, worms/objects spins, logs). Destructive actions use a confirm dialog. No working capability was removed.
 - Safe-area insets for iPhone notch/home bar applied via `_apply_safe_area()` (CSS px → 720-design-unit conversion).
 
 ## Onboarding & input

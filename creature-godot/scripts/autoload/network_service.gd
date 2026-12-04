@@ -8,6 +8,7 @@ signal announcement_received(id: String, message: String)
 const SESSION_PATH := "user://supabase_session.json"
 const ANNOUNCE_SEEN_PATH := "user://announcement_seen.txt"
 const ANNOUNCE_POLL_SEC := 30.0
+const SETTINGS_POLL_SEC := 20.0
 const POSITION_SAVE_INTERVAL := 1.5
 ## DB check constraint only allows cute/ugly until migration-godot-session.sql is applied.
 const DB_APPEARANCE := "cute"
@@ -70,6 +71,11 @@ var _resume_profile: Dictionary = {}
 var _announcements_available := true
 var _announcements_missing_logged := false
 var _announce_poll_t := ANNOUNCE_POLL_SEC - 3.0 # first check ~3s after boot
+var _game_settings_available := true
+var _game_settings_missing_logged := false
+var _settings_poll_t := SETTINGS_POLL_SEC - 2.0
+var _city_cars_seed_attempted := false
+var _city_cars_topup_next_ms := 0
 var _announce_poll_in_flight := false
 var _last_announcement_id := ""
 ## Power the Pyramid: disabled automatically if pyramid_runs isn't deployed.
@@ -119,6 +125,10 @@ func _process(delta: float) -> void:
 		if _announce_poll_t >= ANNOUNCE_POLL_SEC and _announcements_available:
 			_announce_poll_t = 0.0
 			_poll_announcements()
+		_settings_poll_t += delta
+		if _settings_poll_t >= SETTINGS_POLL_SEC and _game_settings_available:
+			_settings_poll_t = 0.0
+			_poll_game_settings()
 
 ## Proactive JWT refresh so a session older than ~1h keeps working.
 func _refresh_session_in_background() -> void:
@@ -233,12 +243,14 @@ func _poll_world_objects() -> void:
 				return
 	else:
 		await _maybe_seed_slice2_objects(rows)
+	rows = await _maybe_seed_city_parked(rows)
 	rows = await _maybe_cleanup_landfill_junk(rows)
 	rows = await _maybe_cleanup_burb_altimas(rows)
 	if _world_map and is_instance_valid(_world_map) and _world_map.has_method("sync_world_objects"):
 		_world_map.sync_world_objects(rows)
 	await _maybe_topup_money_stacks(rows)
 	await _maybe_topup_vaults(rows)
+	await _maybe_topup_city_cars(rows)
 
 ## GET all shared world objects. Returns {ok, missing, rows}; `missing` is true
 ## when the table doesn't exist yet (so the caller can degrade gracefully).
@@ -271,6 +283,7 @@ func _build_world_object_seed() -> Array:
 	out.append_array(_slice8_seed_rows())
 	out.append_array(_slice9_seed_rows())
 	out.append_array(_seed_rows_from_entries(GameConfig.suburb_parked_vehicle_seed_objects()))
+	out.append_array(_seed_rows_from_entries(GameConfig.city_parked_vehicle_seed_objects()))
 	return out
 
 func _seed_rows_from_entries(entries: Array) -> Array:
@@ -792,6 +805,167 @@ func _clear_current_announcement() -> void:
 		return
 	_last_announcement_id = ""
 	announcement_received.emit("", "")
+
+## Insert any Downtown/Midtown parked cars that this world's seed is missing
+## (no wipe). Safe to run on the live run: occupied tiles are skipped.
+func _maybe_seed_city_parked(rows: Array) -> Array:
+	if _city_cars_seed_attempted or not _online or not _world_objects_available:
+		return rows
+	_city_cars_seed_attempted = true
+	var occupied: Dictionary = {}
+	for row in rows:
+		if typeof(row) != TYPE_DICTIONARY:
+			continue
+		var key := "%d,%d" % [int(floor(float(row.get("x", 0.0)))), int(floor(float(row.get("y", 0.0))))]
+		occupied[key] = true
+	var payload: Array = []
+	for entry in GameConfig.city_parked_vehicle_seed_objects():
+		var tile: Vector2 = entry["tile"]
+		var key := "%d,%d" % [int(tile.x), int(tile.y)]
+		if occupied.has(key):
+			continue
+		payload.append({"type": str(entry["key"]), "x": tile.x, "y": tile.y, "state": "idle"})
+	if payload.is_empty():
+		return rows
+	var created := await seed_world_objects(payload)
+	if not created.is_empty():
+		_log("Seeded %d Downtown/Midtown parked cars (no wipe)" % created.size())
+		rows = rows + created
+	return rows
+
+
+## Keep a floor of idle parked cars in Downtown and Midtown so the city
+## doesn't run dry after players drive them away.
+func _maybe_topup_city_cars(rows: Array) -> void:
+	if not _online or not _world_objects_available:
+		return
+	var now := Time.get_ticks_msec()
+	if _city_cars_topup_next_ms == 0:
+		_city_cars_topup_next_ms = now + randi_range(20_000, 50_000)
+		return
+	if now < _city_cars_topup_next_ms:
+		return
+	_city_cars_topup_next_ms = now + 90_000 + randi_range(0, 30_000)
+	var floor_n := GameConfig.CITY_PARKED_ALTIMA + GameConfig.CITY_PARKED_CHARGER + GameConfig.CITY_PARKED_TRUCK
+	var count := _count_idle_city_cars(rows)
+	if count >= floor_n:
+		return
+	var occupied: Dictionary = {}
+	for row in rows:
+		if typeof(row) != TYPE_DICTIONARY:
+			continue
+		occupied["%d,%d" % [int(floor(float(row.get("x", 0.0)))), int(floor(float(row.get("y", 0.0))))]] = true
+	var need := floor_n - count
+	var payload: Array = []
+	for entry in GameConfig.city_parked_vehicle_seed_objects():
+		if payload.size() >= need:
+			break
+		var tile: Vector2 = entry["tile"]
+		var key := "%d,%d" % [int(tile.x), int(tile.y)]
+		if occupied.has(key):
+			continue
+		if not MemphisLayout.vehicle_tile_clear(Vector2i(int(tile.x), int(tile.y))):
+			continue
+		payload.append({"type": str(entry["key"]), "x": tile.x, "y": tile.y, "state": "idle"})
+		occupied[key] = true
+	# If seed slots are full, try any remaining clear curb slot.
+	if payload.size() < need:
+		for slot in GameConfig.city_parked_vehicle_slots():
+			if payload.size() >= need:
+				break
+			var key := "%d,%d" % [slot.x, slot.y]
+			if occupied.has(key):
+				continue
+			payload.append({"type": "altima", "x": slot.x, "y": slot.y, "state": "idle"})
+			occupied[key] = true
+	if payload.is_empty():
+		return
+	var created := await seed_world_objects(payload)
+	if not created.is_empty():
+		_log("City car floor: auto-seeded %d parked cars (had %d, floor %d)" % [created.size(), count, floor_n])
+
+
+func _count_idle_city_cars(rows: Array) -> int:
+	var n := 0
+	var kinds := {"altima": true, "charger": true, "truck": true, "karen": true}
+	for row in rows:
+		if typeof(row) != TYPE_DICTIONARY:
+			continue
+		var typ := str(row.get("type", ""))
+		if not kinds.has(typ):
+			continue
+		if str(row.get("state", "idle")) != "idle":
+			continue
+		var tile := Vector2(float(row.get("x", 0.0)), float(row.get("y", 0.0)))
+		var region := MemphisLayout.region_name(tile)
+		if region == "Downtown" or region == "Midtown":
+			n += 1
+	return n
+
+
+# ---------------------------------------------------------------------------
+# Shared gameplay settings (car crashes, etc.). Graceful no-op if missing.
+# ---------------------------------------------------------------------------
+
+func _poll_game_settings() -> void:
+	if not _online or not _game_settings_available:
+		return
+	var resp := await _rest_request(HTTPClient.METHOD_GET, "/rest/v1/game_settings?select=key,value")
+	if not resp.ok:
+		if _looks_like_missing_table(str(resp.get("error", ""))):
+			_game_settings_available = false
+			if not _game_settings_missing_logged:
+				_game_settings_missing_logged = true
+				_log("game_settings table not found — run supabase/migration-game-settings.sql to sync the Car crashes admin toggle. Until then the toggle is local-only (default ON).")
+		return
+	var data: Variant = resp.data
+	if typeof(data) != TYPE_ARRAY:
+		return
+	_apply_game_settings(data)
+
+
+func _apply_game_settings(rows: Array) -> void:
+	for row in rows:
+		if typeof(row) != TYPE_DICTIONARY:
+			continue
+		if str(row.get("key", "")) != "car_crashes":
+			continue
+		var val: Variant = row.get("value", true)
+		var enabled := true
+		if typeof(val) == TYPE_BOOL:
+			enabled = val
+		elif typeof(val) == TYPE_STRING:
+			enabled = str(val).to_lower() != "false"
+		else:
+			# jsonb may arrive already decoded as bool, or as a string token.
+			enabled = str(val).to_lower() != "false"
+		GameState.set_car_crashes_enabled(enabled, true)
+		return
+
+
+func set_car_crashes_setting(enabled: bool) -> bool:
+	GameState.set_car_crashes_enabled(enabled, false)
+	if not _online or not _game_settings_available:
+		return false
+	var resp := await _rest_request(
+		HTTPClient.METHOD_POST,
+		"/rest/v1/game_settings",
+		{"key": "car_crashes", "value": enabled, "updated_at": Time.get_datetime_string_from_system(true)},
+		PackedStringArray(["Prefer: resolution=merge-duplicates,return=representation"])
+	)
+	if not resp.ok:
+		# Fallback PATCH if upsert isn't allowed on this PostgREST.
+		resp = await _rest_request(
+			HTTPClient.METHOD_PATCH,
+			"/rest/v1/game_settings?key=eq.car_crashes",
+			{"value": enabled, "updated_at": Time.get_datetime_string_from_system(true)}
+		)
+	if not resp.ok:
+		_log("set_car_crashes_setting failed: %s" % resp.error)
+		return false
+	_settings_poll_t = SETTINGS_POLL_SEC
+	return true
+
 
 ## Admin broadcast (also reachable via REST for dev tooling — see README).
 func create_announcement(message: String) -> bool:

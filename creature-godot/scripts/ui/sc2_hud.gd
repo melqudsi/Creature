@@ -17,7 +17,7 @@ extends Control
 @onready var move_hint: Label = $MoveHint
 @onready var top_bar: Panel = $TopBar
 
-const HELP_TEXT := "You crash-landed in Memphis. Welcome to Earth.\n\nMove: tap or click the ground. Pinch or scroll to zoom.\nCash is scattered around Memphis — The Dump (where you spawn) is a good first stop.\nHaul money to the glowing Pyramid pad downtown and deposit it to power the Beacon.\nWhen you're carrying loot, a glowing arrow on the edge of the screen points to the Pyramid.\nPyramid Autopilot (the button that walks you to the pad) is available whenever you're carrying cash.\n\nStage 1 you're slow on foot — Become a parked car to get around. Every stage makes you faster and grows your bag (Stage 1 bag 3, Stage 2 bag 5, up to 14 at Stage 8); from Stage 2 on, you outrun the cars on foot.\nDrop sets your cash on the ground. It stays there for a few seconds and will not snap back until you walk away and return.\nStages 1–8 unlock new forms (cars, smoker, truck, bus, The Pyramid).\nVaults are heavy — only a Truck or MATA Bus can lift them.\nPark a smoker by houses to cook BBQ.\nRam an ATM with a car for a burst of bags. Become things by standing close and holding Become.\n\nGood luck, have fun, and don't die funny."
+const HELP_TEXT := "You crash-landed in Memphis. Welcome to Earth.\n\nMove: tap or click the ground. Pinch or scroll to zoom.\nCash is scattered around Memphis — The Dump (where you spawn) is a good first stop.\nHaul money to the glowing gold rim around the Pyramid downtown and deposit it on any of the four sides to power the Beacon.\nWhen you're carrying loot, a glowing arrow points to the nearest rim. Pyramid Autopilot walks you there.\n\nStage 1 you're slow on foot — Become a parked car in Downtown, Midtown, or the burbs, or step in front of a moving car: it stops, flashes its hazards, and offers Become this car!\nIf you get wedged, open the menu and tap Unstuck.\nEvery stage makes you faster and grows your bag (Stage 1 bag 3, Stage 2 bag 5, up to 14 at Stage 8); from Stage 2 on, you outrun the cars on foot.\nDrop sets your cash on the ground. It stays there for a few seconds and will not snap back until you walk away and return.\nStages 1–8 unlock new forms (cars, smoker, truck, bus, The Pyramid).\nVaults are heavy — only a Truck or MATA Bus can lift them.\nPark a smoker by houses to cook BBQ.\nRam an ATM with a car for a burst of bags. Become things by standing close and holding Become.\n\nGood luck, have fun, and don't die funny."
 const HELP_GOLD := Color(1.0, 0.76, 0.16)
 
 var _last_region := ""
@@ -36,8 +36,12 @@ var _object_spin: SpinBox
 var _profiles_list: VBoxContainer
 var _logs_text: TextEdit
 var _test_mode_toggle: CheckButton
+var _car_crashes_toggle: CheckButton
 var _announce_input: LineEdit
-## Top-left menu dropdown (Sign Out + MOE-only Admin).
+var _run_status_label: Label
+var _confirm_dimmer: ColorRect
+var _menu_unstuck_btn: Button
+## Top-left menu dropdown (Unstuck, Sign Out, MOE-only Admin).
 var _menu_panel: PanelContainer
 var _menu_admin_btn: Button
 ## Announcement popup + latest broadcast ({"id", "message"}).
@@ -85,6 +89,8 @@ func _ready() -> void:
 	_build_announcement_popup()
 	_build_help_overlay()
 	_build_admin_panel()
+	if GameState.has_signal("game_settings_changed"):
+		GameState.game_settings_changed.connect(_refresh_car_crashes_toggle)
 	_setup_action_buttons()
 	_mount_pyramid_hud()
 	_build_haul_hint()
@@ -137,6 +143,14 @@ func _build_menu_dropdown() -> void:
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 6)
 	_menu_panel.add_child(vb)
+	_menu_unstuck_btn = Button.new()
+	_menu_unstuck_btn.text = "Unstuck"
+	_menu_unstuck_btn.custom_minimum_size = Vector2(176, 52)
+	_menu_unstuck_btn.focus_mode = Control.FOCUS_NONE
+	_menu_unstuck_btn.pressed.connect(func() -> void:
+		_menu_panel.visible = false
+		_on_unstuck_pressed())
+	vb.add_child(_menu_unstuck_btn)
 	var sign_out := Button.new()
 	sign_out.text = "Sign Out"
 	sign_out.custom_minimum_size = Vector2(176, 52)
@@ -717,7 +731,7 @@ func _update_haul_hint(c: Creature) -> void:
 		if can_dep:
 			var lab := "DEPOSIT  —  %s" % c.deposit_label().replace("Deposit ", "")
 			if c.has_method("_standing_on_deposit_pad") and c._standing_on_deposit_pad():
-				lab = "ON THE PAD  —  %s" % c.deposit_label()
+				lab = "ON THE RIM  —  %s" % c.deposit_label()
 			if _deposit_banner.text != lab:
 				_deposit_banner.text = lab
 	if not _haul_hint:
@@ -814,7 +828,8 @@ func _update_pyramid_arrow() -> void:
 	if cam == null:
 		_pyr_arrow.visible = false
 		return
-	var pad_world := GameConfig.tile_to_world(Vector2(MemphisLayout.DEPOSIT_PAD_TILE))
+	var rim_tile := MemphisLayout.nearest_deposit_tile(c.grid_pos + Vector2(0.5, 0.5))
+	var pad_world := GameConfig.tile_to_world(rim_tile)
 	pad_world.y = 0.8
 	var vp := get_viewport_rect().size
 	# Keep the arrow off HUD buttons: menu / ?, charge bar, announce, action bar.
@@ -1063,15 +1078,34 @@ func _build_admin_panel() -> void:
 	_admin_panel = Panel.new()
 	_admin_panel.name = "AdminPanel"
 	_admin_panel.visible = false
+	_admin_panel.z_index = 90
 	_admin_panel.anchor_left = 0.03
-	_admin_panel.anchor_top = 0.08
+	_admin_panel.anchor_top = 0.05
 	_admin_panel.anchor_right = 0.97
-	_admin_panel.anchor_bottom = 0.95
+	_admin_panel.anchor_bottom = 0.96
 	_admin_panel.offset_left = 0
 	_admin_panel.offset_top = 0
 	_admin_panel.offset_right = 0
 	_admin_panel.offset_bottom = 0
+	var panel_style := StyleBoxFlat.new()
+	panel_style.bg_color = Color(0.07, 0.09, 0.13, 0.97)
+	panel_style.border_color = Color(0.35, 0.55, 0.75, 1)
+	panel_style.set_border_width_all(2)
+	panel_style.set_corner_radius_all(12)
+	_admin_panel.add_theme_stylebox_override("panel", panel_style)
 	add_child(_admin_panel)
+
+	var close_btn := Button.new()
+	close_btn.text = "X"
+	close_btn.custom_minimum_size = Vector2(48, 48)
+	close_btn.focus_mode = Control.FOCUS_NONE
+	close_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	close_btn.offset_left = -56.0
+	close_btn.offset_top = 8.0
+	close_btn.offset_right = -8.0
+	close_btn.offset_bottom = 56.0
+	close_btn.pressed.connect(func() -> void: _admin_panel.visible = false)
+	_admin_panel.add_child(close_btn)
 
 	var margin := MarginContainer.new()
 	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -1088,130 +1122,233 @@ func _build_admin_panel() -> void:
 	var title := Label.new()
 	title.text = "ADMIN"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 22)
+	title.add_theme_color_override("font_color", Color(0.95, 0.85, 0.4))
 	root.add_child(title)
 
-	# Close button pinned to the panel's top-right corner (above the content).
-	var close_btn := Button.new()
-	close_btn.text = "X"
-	close_btn.custom_minimum_size = Vector2(48, 48)
-	close_btn.focus_mode = Control.FOCUS_NONE
-	close_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	close_btn.offset_left = -56.0
-	close_btn.offset_top = 8.0
-	close_btn.offset_right = -8.0
-	close_btn.offset_bottom = 56.0
-	close_btn.pressed.connect(func() -> void: _admin_panel.visible = false)
-	_admin_panel.add_child(close_btn)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	root.add_child(scroll)
 
+	var body := VBoxContainer.new()
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body.add_theme_constant_override("separation", 10)
+	scroll.add_child(body)
+
+	# --- Gameplay toggles ---
+	body.add_child(_admin_section("Gameplay"))
+	_car_crashes_toggle = CheckButton.new()
+	_car_crashes_toggle.text = "Car crashes (off = bumps only)"
+	_car_crashes_toggle.button_pressed = GameState.car_crashes_enabled
+	_car_crashes_toggle.toggled.connect(_on_car_crashes_toggled)
+	_car_crashes_toggle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_car_crashes_toggle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body.add_child(_car_crashes_toggle)
 	_test_mode_toggle = CheckButton.new()
 	_test_mode_toggle.text = "Test mode (tap to teleport)"
 	_test_mode_toggle.button_pressed = GameState.admin_test_mode
 	_test_mode_toggle.toggled.connect(_on_test_mode_toggled)
-	root.add_child(_test_mode_toggle)
+	_test_mode_toggle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_test_mode_toggle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body.add_child(_test_mode_toggle)
 
-	var worm_row := _make_spin_row("Worms", 0, 100, 100)
-	root.add_child(worm_row)
-	_worm_spin = worm_row.get_node("Spin") as SpinBox
-
-	var object_row := _make_spin_row("Objects", 0, 250, 250)
-	root.add_child(object_row)
-	_object_spin = object_row.get_node("Spin") as SpinBox
-
-	var pain_btn := Button.new()
-	pain_btn.text = "start pain test"
-	pain_btn.pressed.connect(_on_pain_test_pressed)
-	root.add_child(pain_btn)
-
+	# --- World ---
+	body.add_child(_admin_section("World"))
 	var money_row := HBoxContainer.new()
 	money_row.add_theme_constant_override("separation", 8)
-	root.add_child(money_row)
-	var remove_money_btn := Button.new()
-	remove_money_btn.text = "remove all money"
-	remove_money_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	remove_money_btn.pressed.connect(_on_remove_all_money_pressed)
-	money_row.add_child(remove_money_btn)
-	var spawn_stacks_btn := Button.new()
-	spawn_stacks_btn.text = "spawn 20 stacks"
-	spawn_stacks_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	spawn_stacks_btn.pressed.connect(_on_spawn_stacks_pressed)
-	money_row.add_child(spawn_stacks_btn)
+	body.add_child(money_row)
+	money_row.add_child(_admin_btn("Remove all money", func() -> void:
+		_confirm_action("Remove all money?", "This deletes every loose cash stack, bag, and vault in the live world.", _on_remove_all_money_pressed)))
+	money_row.add_child(_admin_btn("Spawn 20 stacks", _on_spawn_stacks_pressed))
+	body.add_child(_admin_btn("Reset ALL world objects", func() -> void:
+		_confirm_action("Reset world objects?", "Wipes and reseeds every shared object (cars, cash, ATMs…). The current Pyramid run is not reset.", _on_reset_objects_pressed)))
+	body.add_child(_admin_btn("Force ATM reseed due", _on_force_atm_reseed_pressed))
 
-	var reset_objects_btn := Button.new()
-	reset_objects_btn.text = "reset ALL world objects"
-	reset_objects_btn.pressed.connect(_on_reset_objects_pressed)
-	root.add_child(reset_objects_btn)
-
+	# --- Run ---
+	body.add_child(_admin_section("Run"))
+	_run_status_label = Label.new()
+	_run_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_run_status_label.add_theme_font_size_override("font_size", 14)
+	body.add_child(_run_status_label)
 	var pyramid_row := HBoxContainer.new()
 	pyramid_row.add_theme_constant_override("separation", 8)
-	root.add_child(pyramid_row)
-	var reset_run_btn := Button.new()
-	reset_run_btn.text = "Reset Pyramid Run"
-	reset_run_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	reset_run_btn.pressed.connect(_on_reset_pyramid_run_pressed)
-	pyramid_row.add_child(reset_run_btn)
-	var grant80 := Button.new()
-	grant80.text = "grant 80 charge"
-	grant80.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	grant80.pressed.connect(func() -> void: _on_grant_charge_pressed(80))
-	pyramid_row.add_child(grant80)
-	var grant200 := Button.new()
-	grant200.text = "grant 200 charge"
-	grant200.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	grant200.pressed.connect(func() -> void: _on_grant_charge_pressed(200))
-	pyramid_row.add_child(grant200)
-	var force_atm_btn := Button.new()
-	force_atm_btn.text = "force ATM reseed due"
-	force_atm_btn.pressed.connect(_on_force_atm_reseed_pressed)
-	root.add_child(force_atm_btn)
+	body.add_child(pyramid_row)
+	pyramid_row.add_child(_admin_btn("Reset Pyramid Run", func() -> void:
+		_confirm_action("Start a new Pyramid run?", "This zeroes charge, returns everyone to Stage 1, and reseeds world objects. There is no undo.", _on_reset_pyramid_run_pressed)))
+	pyramid_row.add_child(_admin_btn("Grant 80 charge", func() -> void: _on_grant_charge_pressed(80)))
+	var grant_row := HBoxContainer.new()
+	grant_row.add_theme_constant_override("separation", 8)
+	body.add_child(grant_row)
+	grant_row.add_child(_admin_btn("Grant 200 charge", func() -> void: _on_grant_charge_pressed(200)))
 
-	# Broadcast an announcement to every player (popup with OK on their end).
+	# --- Broadcast ---
+	body.add_child(_admin_section("Broadcast"))
 	var announce_row := HBoxContainer.new()
 	announce_row.add_theme_constant_override("separation", 8)
-	root.add_child(announce_row)
+	body.add_child(announce_row)
 	_announce_input = LineEdit.new()
-	_announce_input.placeholder_text = "announcement message"
+	_announce_input.placeholder_text = "Announcement message"
 	_announce_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_announce_input.custom_minimum_size = Vector2(0, 44)
 	announce_row.add_child(_announce_input)
-	var broadcast_btn := Button.new()
-	broadcast_btn.text = "broadcast"
-	broadcast_btn.pressed.connect(_on_broadcast_pressed)
-	announce_row.add_child(broadcast_btn)
+	announce_row.add_child(_admin_btn("Send", _on_broadcast_pressed, false))
 
-	var profiles_title := Label.new()
-	profiles_title.text = "Profiles"
-	root.add_child(profiles_title)
-
-	var refresh_btn := Button.new()
-	refresh_btn.text = "refresh profiles"
-	refresh_btn.pressed.connect(_refresh_profiles)
-	root.add_child(refresh_btn)
-
-	var clear_session_btn := Button.new()
-	clear_session_btn.text = "clear session / reload"
-	clear_session_btn.pressed.connect(_clear_session_and_reload)
-	root.add_child(clear_session_btn)
-
-	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(0, 210)
-	root.add_child(scroll)
-
+	# --- Players ---
+	body.add_child(_admin_section("Players"))
+	var players_row := HBoxContainer.new()
+	players_row.add_theme_constant_override("separation", 8)
+	body.add_child(players_row)
+	players_row.add_child(_admin_btn("Refresh profiles", _refresh_profiles))
+	players_row.add_child(_admin_btn("Clear session / reload", func() -> void:
+		_confirm_action("Clear session and reload?", "Signs this client out of the saved session and reloads the game.", _clear_session_and_reload)))
+	var profile_scroll := ScrollContainer.new()
+	profile_scroll.custom_minimum_size = Vector2(0, 160)
+	profile_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body.add_child(profile_scroll)
 	_profiles_list = VBoxContainer.new()
 	_profiles_list.add_theme_constant_override("separation", 4)
-	scroll.add_child(_profiles_list)
+	_profiles_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	profile_scroll.add_child(_profiles_list)
 
+	# --- Debug ---
+	body.add_child(_admin_section("Debug"))
+	var worm_row := _make_spin_row("Worms", 0, 100, 100)
+	body.add_child(worm_row)
+	_worm_spin = worm_row.get_node("Spin") as SpinBox
+	var object_row := _make_spin_row("Objects", 0, 250, 250)
+	body.add_child(object_row)
+	_object_spin = object_row.get_node("Spin") as SpinBox
+	body.add_child(_admin_btn("Start pain test", _on_pain_test_pressed))
 	var logs_title := Label.new()
 	logs_title.text = "Logs"
-	root.add_child(logs_title)
-
+	logs_title.add_theme_color_override("font_color", Color(0.75, 0.8, 0.88))
+	body.add_child(logs_title)
 	_logs_text = TextEdit.new()
 	_logs_text.editable = false
 	_logs_text.wrap_mode = TextEdit.LINE_WRAPPING_NONE
-	_logs_text.custom_minimum_size = Vector2(0, 160)
+	_logs_text.custom_minimum_size = Vector2(0, 140)
 	_logs_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_logs_text.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_logs_text.scroll_fit_content_height = false
-	root.add_child(_logs_text)
+	body.add_child(_logs_text)
 	_refresh_logs()
+	_refresh_car_crashes_toggle()
+	_refresh_run_status()
+
+	_confirm_dimmer = ColorRect.new()
+	_confirm_dimmer.name = "AdminConfirm"
+	_confirm_dimmer.color = Color(0, 0, 0, 0.62)
+	_confirm_dimmer.visible = false
+	_confirm_dimmer.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_confirm_dimmer.z_index = 20
+	_admin_panel.add_child(_confirm_dimmer)
+
+
+func _admin_section(title: String) -> Label:
+	var lab := Label.new()
+	lab.text = title.to_upper()
+	lab.add_theme_font_size_override("font_size", 15)
+	lab.add_theme_color_override("font_color", Color(0.7, 0.86, 1.0))
+	return lab
+
+
+func _admin_btn(text: String, cb: Callable, expand: bool = true) -> Button:
+	var btn := Button.new()
+	btn.text = text
+	btn.custom_minimum_size = Vector2(0, 46)
+	btn.focus_mode = Control.FOCUS_NONE
+	if expand:
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn.pressed.connect(cb)
+	return btn
+
+
+func _confirm_action(title: String, body: String, cb: Callable) -> void:
+	for ch in _confirm_dimmer.get_children():
+		ch.queue_free()
+	var card := PanelContainer.new()
+	card.set_anchors_preset(Control.PRESET_CENTER)
+	card.offset_left = -160
+	card.offset_top = -140
+	card.offset_right = 160
+	card.offset_bottom = 140
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.1, 0.12, 0.16, 1)
+	style.border_color = Color(0.95, 0.76, 0.25)
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(10)
+	style.content_margin_left = 16
+	style.content_margin_right = 16
+	style.content_margin_top = 16
+	style.content_margin_bottom = 16
+	card.add_theme_stylebox_override("panel", style)
+	_confirm_dimmer.add_child(card)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 10)
+	card.add_child(vb)
+	var tlab := Label.new()
+	tlab.text = title
+	tlab.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	tlab.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tlab.add_theme_font_size_override("font_size", 18)
+	vb.add_child(tlab)
+	var blab := Label.new()
+	blab.text = body
+	blab.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	blab.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vb.add_child(blab)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	vb.add_child(row)
+	var cancel := _admin_btn("Cancel", func() -> void: _confirm_dimmer.visible = false)
+	var ok := _admin_btn("Confirm", func() -> void:
+		_confirm_dimmer.visible = false
+		cb.call())
+	row.add_child(cancel)
+	row.add_child(ok)
+	_confirm_dimmer.visible = true
+
+
+func _refresh_car_crashes_toggle() -> void:
+	if _car_crashes_toggle:
+		_car_crashes_toggle.set_pressed_no_signal(GameState.car_crashes_enabled)
+
+
+func _refresh_run_status() -> void:
+	if _run_status_label == null:
+		return
+	if not RunManager.is_available():
+		_run_status_label.text = "Pyramid run: (unavailable)"
+		return
+	_run_status_label.text = "Run #%d  ·  Stage %d  ·  %s / %s  ·  %s" % [
+		RunManager.run_number,
+		RunManager.stage,
+		RunDefs.format_dollars(RunManager.charge),
+		RunDefs.format_dollars(RunDefs.CHARGE_CAP),
+		RunManager.status,
+	]
+
+
+func _on_car_crashes_toggled(enabled: bool) -> void:
+	if not _is_admin_player():
+		_refresh_car_crashes_toggle()
+		return
+	var synced := await NetworkService.set_car_crashes_setting(enabled)
+	if synced:
+		GameState.show_toast("Car crashes %s (synced)" % ("ON" if enabled else "OFF"))
+	else:
+		GameState.show_toast("Car crashes %s (this session only — run migration-game-settings.sql to sync)" % ("ON" if enabled else "OFF"))
+
+
+func _on_unstuck_pressed() -> void:
+	GameState.note_player_input()
+	var c = GameState.player_creature
+	if c and is_instance_valid(c) and c.has_method("request_unstuck"):
+		c.request_unstuck()
+	else:
+		GameState.show_toast("Can't Unstuck right now.")
+
 
 func _make_spin_row(label_text: String, min_value: float, max_value: float, value: float) -> HBoxContainer:
 	var row := HBoxContainer.new()
@@ -1242,6 +1379,8 @@ func _toggle_admin_panel() -> void:
 	if _admin_panel.visible:
 		_refresh_profiles()
 		_refresh_logs()
+		_refresh_car_crashes_toggle()
+		_refresh_run_status()
 
 func _on_remove_all_money_pressed() -> void:
 	if not NetworkService.is_online():
@@ -1327,7 +1466,8 @@ func _add_profile_row(row: Dictionary) -> void:
 	item.add_child(label)
 	var delete_btn := Button.new()
 	delete_btn.text = "delete"
-	delete_btn.pressed.connect(func(): _delete_profile(creature_id, profile_name))
+	delete_btn.pressed.connect(func():
+		_confirm_action("Delete profile %s?" % profile_name, "This cannot be undone.", func() -> void: _delete_profile(creature_id, profile_name)))
 	item.add_child(delete_btn)
 	_profiles_list.add_child(item)
 

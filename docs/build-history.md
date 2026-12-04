@@ -4,7 +4,18 @@ This is the build-by-build record of **Creature**, moved out of `README.md` on 2
 
 **Current rules and setup live in the topic docs** (`docs/gameplay-features.md`, `docs/architecture-networking.md`, `docs/build-deploy-testing.md`, and the rest of the routing table in [`_agent_index.md`](../_agent_index.md)). Later builds supersede earlier slice notes in this file — treat this as history, not the live design.
 
-The current shipped build is **`build 2026-12-03b`**.
+The current shipped build is **`build 2026-12-04a`**.
+
+## Friendlier hijacks, gold-rim drop-off, Unstuck, and a cleaned-up admin (`build 2026-12-04a`)
+
+Ships on the live run without a wipe (run 6 kept). 20 new parked cars were inserted into Downtown and Midtown (`world_objects` 320 → 340: +10 Altima, +5 Charger, +5 Truck):
+
+- **NPC traffic braking and hijack window** — look-ahead scales with speed (stopping distance + 2.15-tile buffer, harder brake when close) so cars stop *before* the player. A stopped or decelerating car is a harmless bump; only a car genuinely moving at speed into you can kill, and the lethal hitbox is 62% of the visual radius so grazes don't count. Yielding cars hold while you are in the danger zone, plus a 3s grace after you leave, then ease away (no more driving through you). Hazards flash, a "Become this car!" prompt appears, and the Become button prefers a stopped car over nearby scenery.
+- **Driving crashes** — default **Car crashes ON**, but wrecks now need a minimum impact speed of 1.8 tiles/s and a mostly head-on hit; glances slide off and objects stay solid. An admin **Car crashes** toggle turns wrecks off entirely (buildings/trees/cars remain barriers). Synced via `public.game_settings` when `supabase/migration-game-settings.sql` is applied; until then the toggle is session-local. Propane / ATM rams are unchanged.
+- **Unstuck** — in the main menu for every player. Teleports to the nearest roomy off-road tile, keeps carried cash and traversal forms (pops out of a rooted Pyramid/house), 12s cooldown, short traffic shield, and a toast.
+- **Admin panel redesign** — grouped, scrollable sections (Gameplay / World / Run / Broadcast / Players / Debug) with consistent buttons, a run-status line, and confirmations for destructive actions (reset run, reset objects, remove money, delete profile, clear session). No working capability was removed.
+- **Downtown and Midtown parked cars** — 8 Downtown + 12 Midtown curb slots (10 Altima, 5 Charger, 5 Truck; no Karen) passing the 2.75 / 2.15 clearance rules, off roads and out of the plaza. A floor top-up reseeds them if the city runs dry. Start New Run also includes them in the full seed.
+- **Gold-rim drop-off on all four sides** — the Pyramid's gold plinth is the deposit band. Autopilot, the haul arrow, and auto-deposit use the nearest rim point. The rim pulses; Help calls out any-side deposits. The traffic-free plaza already covers the whole rim.
 
 ## Pyramid plaza, Drop cooldown, nav-blocked magnolias, wider car clearance (`build 2026-12-03b`)
 
