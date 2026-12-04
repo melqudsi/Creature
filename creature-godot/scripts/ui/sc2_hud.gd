@@ -1463,14 +1463,15 @@ func _set_confirm_visible(on: bool) -> void:
 	_confirm_dimmer.mouse_filter = Control.MOUSE_FILTER_STOP if on else Control.MOUSE_FILTER_IGNORE
 
 
-## At least 48 client pixels, in HUD design units (short side maps to 720).
+## At least 48 *client* pixels, converted into HUD design units.
+## Stretch mode maps the short window side to 720, so get_visible_rect() is
+## already in design units and cannot be used as the pixel size.
 func _min_tap_design() -> float:
-	var vp := get_viewport().get_visible_rect().size
-	var short := minf(vp.x, vp.y)
-	var scale := short / 720.0
-	if scale <= 0.01:
+	var win := DisplayServer.window_get_size()
+	var short_px := float(mini(win.x, win.y))
+	if short_px <= 1.0:
 		return 90.0
-	return maxf(64.0, ceilf(48.0 / scale))
+	return maxf(64.0, ceilf(48.0 * 720.0 / short_px))
 
 
 func _layout_admin_close() -> void:
