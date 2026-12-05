@@ -10,6 +10,11 @@ The current shipped build is **`build 2026-12-05b`**.
 
 Moe's cleanup pass (portrait iPhone playtest feedback). Moe approved a live reset for this build (8:13 AM CT).
 
+- **Live reset (2026-12-05 8:31 AM CT, after Pages served 05b):**
+  - Run 7 (Stage 1, $3,500 charged) became **run 8** through `reset_pyramid_run()`.
+  - All 336 `world_objects` were replaced with the new build's 327-row seed (`_spread_seed_rows(_build_world_object_seed())`, dumped headless). After the reset, 0 rows sit on a road, in the plaza, or are cars in the Zoo. The only off-road pothole is the Dump's on purpose.
+  - Backups: `world_objects_backup_20261205b` (336 rows) and `pyramid_runs_backup_20261205b` (1 row), both with RLS enabled and no policies.
+
 - **Street hygiene.** Nothing but potholes and cones may sit on a road, in an intersection, in the Pyramid plaza, in water, on a solid tile, or in a Zoo habitat.
   - New helpers in `memphis_layout.gd`: `object_tile_ok`, `prop_spot_ok`, `nearest_curb_tile`, `tidy_object_tile`, `in_car_free_park`.
   - Every seed path (`fallback_world_objects`, `_spread_seed_rows`, `random_open_tile_in_rect`, `reseed_tile_for_type`) now runs through them. Parked cars snap to a curb slot beside a road, never inside the Zoo, Overton Park, Shelby Farms, UofM or Tom Lee Park.
