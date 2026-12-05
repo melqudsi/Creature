@@ -4,7 +4,38 @@ This is the build-by-build record of **Creature**, moved out of `README.md` on 2
 
 **Current rules and setup live in the topic docs** (`docs/gameplay-features.md`, `docs/architecture-networking.md`, `docs/build-deploy-testing.md`, and the rest of the routing table in [`_agent_index.md`](../_agent_index.md)). Later builds supersede earlier slice notes in this file — treat this as history, not the live design.
 
-The current shipped build is **`build 2026-12-05a`**.
+The current shipped build is **`build 2026-12-05b`**.
+
+## Street cleanup, Zoo redesign, minimal HUD text (`build 2026-12-05b`)
+
+Moe's cleanup pass (portrait iPhone playtest feedback). Moe approved a live reset for this build (8:13 AM CT).
+
+- **Street hygiene.** Nothing but potholes and cones may sit on a road, in an intersection, in the Pyramid plaza, in water, on a solid tile, or in a Zoo habitat.
+  - New helpers in `memphis_layout.gd`: `object_tile_ok`, `prop_spot_ok`, `nearest_curb_tile`, `tidy_object_tile`, `in_car_free_park`.
+  - Every seed path (`fallback_world_objects`, `_spread_seed_rows`, `random_open_tile_in_rect`, `reseed_tile_for_type`) now runs through them. Parked cars snap to a curb slot beside a road, never inside the Zoo, Overton Park, Shelby Farms, UofM or Tom Lee Park.
+  - A car left on a road when a player pops out is moved to the nearest curb and squared to the street.
+  - Yard dressing (`MemphisLayout.suburb_dressing_plan()`): mailboxes, hedges, fences, picnic tables, grills and lamps are dropped if their footprint touches a road or solid tile. The yaw fix (`face_yaw_for_dir`) stops E/W-facing houses from putting their mailbox and hedge in the street.
+  - Fixed hand-placed constants that sat on streets: Shelby Farms trees on Kirby and Cordova, the East Memphis Kroger on Park Ave, downtown lamps on Front St, two curated towers inside the Pyramid plaza, and Dump trees and houses under Lauderdale, Person and Shelby Dr.
+- **Roads re-aligned.**
+  - Removed: Madison, the 1-tile medians, the double roads (Lamar/Getwell, Yale/Bartlett Cv), stub coves, and Shelby Dr through The Dump.
+  - Lauderdale and Person now end at Winchester. Streets were trimmed so blocks line up.
+  - Union is still split around the Pyramid plaza, so no asphalt or traffic crosses it.
+- **Memphis Zoo redesign** (`ZOO_RECT` 40,20 20×8, gate on Union at x≈50). It now has:
+  - lawn grounds and a gold `MEMPHIS ZOO` arch
+  - stone-walled tiger and grizzly habitats with rocks, logs, shade trees and pools
+  - a central lagoon with an island and fountain
+  - paved cross paths and a plaza
+  - two kiosks with awnings, benches, lamps, gardens and an iron perimeter fence
+  - The painted TIGERS / GRIZZLIES ground text is gone.
+  - Overton Park (33,20 7×8) sits west of the Zoo.
+- **Minimal text.**
+  - The top HUD is one money/stage line, one short goal line and a Bag pill.
+  - Removed: the milestone line, the floating "Become this Altima!" prompt, "DEPOSIT CASH — ANY SIDE", the edge-arrow distance label and the drop-confirm toast.
+  - The help box is six short lines.
+  - Objectives and toasts are one-liners, for example "Grab cash, bring it to the Pyramid", "Bag full!" and "+$N to the Pyramid".
+  - The theme default font went from 14 to 24, the HUD now uses 34/30/26, and the stage-buff picker and recap are larger.
+- **Fixed:** the occlusion fade was mutating the shared scenery material, so standing behind one tree made every box tree on the map see-through. Each faded mesh now gets its own material copy.
+- **Test:** `godot --headless --path creature-godot -s res://scripts/debug/layout_audit.gd` checks roads, scenery, landmarks, every seed list, random reseeds, yard dressing, house facing and the Zoo. It exits 1 on any problem.
 
 ## Brake lights moved to the rear of every vehicle (`build 2026-12-05a`)
 

@@ -961,7 +961,7 @@ func _scan_shapeshift_target() -> void:
 	if _nearby_object != null:
 		display = FormDefs.display(_nearby_object.form_key)
 	elif not _nearby_npc.is_empty():
-		display = "this %s" % GameState.npc_traffic.vehicle_display(_nearby_npc)
+		display = GameState.npc_traffic.vehicle_display(_nearby_npc)
 	elif not _nearby_zoo_animal.is_empty():
 		display = GameState.zoo_animals.animal_display(_nearby_zoo_animal)
 	elif not _nearby_human.is_empty():
@@ -1306,7 +1306,16 @@ func pop_out() -> void:
 					_active_object.spawn_tile.x, _active_object.spawn_tile.y)
 		else:
 			# Object stays where we parked it; only the alien relocates.
+			# Street hygiene: popping out on asphalt pulls the object to the
+			# curb (vehicles parallel-park along the road) instead of leaving
+			# it in a lane.
 			var here := grid_pos
+			var type_key := str(_active_object.type_key)
+			var curbed := false
+			if not MemphisLayout.object_tile_ok(type_key, here) \
+					and MemphisLayout.is_road(Vector2i(int(floor(here.x)), int(floor(here.y)))):
+				here = MemphisLayout.tidy_object_tile(type_key, here)
+				curbed = true
 			var here_world := GameConfig.tile_to_world(here)
 			_active_object.respawn_at(here_world)
 			# Keep the parked heading too — popping out must not snap the
@@ -1314,8 +1323,13 @@ func pop_out() -> void:
 			# exception: their door/windows must face the camera (south/east).
 			if form_key == FormDefs.HOUSE:
 				_active_object.rotation.y = WorldMap.snap_house_yaw(rotation.y)
+			elif curbed and MemphisLayout.PARKED_VEHICLE_TYPES.has(type_key):
+				_active_object.rotation.y = MemphisLayout.parked_vehicle_yaw(here)
 			else:
 				_active_object.rotation.y = rotation.y
+			if curbed:
+				# The alien steps out where the car stopped, clear of the curbed car.
+				out_tile = GameState.free_drop_tile(grid_pos)
 			_active_object.spawn_world_pos = here_world
 			_active_object.spawn_tile = here
 			if not _active_object.object_id.is_empty():
@@ -1954,7 +1968,7 @@ func bag_status() -> Dictionary:
 	return {
 		"have": have, "cap": cap, "heavy": using_heavy,
 		"full": cap > 0 and have >= cap,
-		"label": ("Vaults: %d/%d" % [have, cap]) if using_heavy else ("Bag: %d/%d" % [have, cap]),
+		"label": ("Vaults %d/%d" % [have, cap]) if using_heavy else ("Bag %d/%d" % [have, cap]),
 	}
 
 
@@ -2004,7 +2018,7 @@ func pick_up_nearest(silent: bool = false) -> void:
 	GameSfx.play("pickup")
 	var bag := bag_status()
 	if bool(bag.get("full", false)):
-		GameState.show_toast("Bag full — head to Pyramid!")
+		GameState.show_toast("Bag full!")
 
 # ---------------------------------------------------------------------------
 # Stealing from carrying players (Slice 7).
@@ -3135,7 +3149,7 @@ func context_hint() -> String:
 		var check := _carry_check(carried_tiers(), near_loot.tier)
 		if not bool(check.get("ok", false)):
 			if near_loot.tier == FormDefs.TIER_VAULT and form_key != FormDefs.TRUCK and form_key != FormDefs.MATA_BUS:
-				return "Vault too heavy — Become a Truck or MATA Bus"
+				return "Too heavy — need a Truck or Bus"
 			var reason := str(check.get("reason", ""))
 			var extra := _carry_more_hint()
 			if not extra.is_empty():
@@ -3159,7 +3173,7 @@ func context_hint() -> String:
 		pending = str(_nearby_zoo_animal.get("form_key", ""))
 	if not pending.is_empty() and not RunManager.is_form_unlocked(pending):
 		var need := RunDefs.form_unlock_stage(pending)
-		return "Locked — Unlocks at Stage %d (%s)" % [need, FormDefs.display(pending)]
+		return "Unlocks at Stage %d" % need
 	# Own claimed house, not yet Big, missing vaults.
 	var house := _nearest_action_house()
 	if house and house.safe_owner == creature_name and not house.is_big:

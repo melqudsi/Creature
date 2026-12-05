@@ -84,7 +84,7 @@ offset_bottom = -12.0
 grow_horizontal = 2
 grow_vertical = 0
 mouse_filter = 2
-text = "Tap or click ground to move · Pinch to zoom"
+text = "Tap to move · Pinch to zoom"
 horizontal_alignment = 1
 
 [node name="ToastPanel" type="Panel" parent="."]

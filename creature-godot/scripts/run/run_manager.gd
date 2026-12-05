@@ -360,43 +360,38 @@ func current_objective_text(player: Node = null) -> String:
 	if not available:
 		return ""
 	if is_blastoff():
-		return "Blastoff! Tap Start New Run when you're ready."
+		return "Blastoff!"
 	var c = player if player != null else GameState.player_creature
 	var carrying := 0
 	var near_pad := false
-	var tiles := -1
 	if c and is_instance_valid(c):
 		if c.has_method("_deposit_charge"):
 			carrying = int(c._deposit_charge())
 		if c.has_method("_standing_on_deposit_pad"):
 			near_pad = c._standing_on_deposit_pad()
-		if c.has_method("pyramid_haul_tiles"):
-			tiles = int(c.pyramid_haul_tiles())
+	# Dec 5 text pass: one short line. The arrow + Autopilot button carry the
+	# distance, so the objective never repeats it.
 	if carrying > 0:
 		if near_pad or (c and c.has_method("can_deposit_now") and c.can_deposit_now()):
-			return "Step onto the glowing pad to deposit  +%d charge" % (carrying * deposit_multiplier())
-		if tiles >= 0:
-			if stage < 3:
-				return "Follow the arrow to the Pyramid  ·  %d tiles" % tiles
-			return "Haul your cash to the Pyramid  ·  %d tiles" % tiles
-		return "Haul your cash to the Pyramid drop-off pad"
+			return "Deposit!"
+		return "Bring it to the Pyramid"
 	match stage:
 		1:
-			return "Grab cash around Memphis and haul it to the Pyramid"
+			return "Grab cash, bring it to the Pyramid"
 		2:
-			return "Park a smoker by houses to cook BBQ, or smash an ATM"
+			return "Cook BBQ or smash ATMs"
 		3:
-			return "Ram ATMs for four cash stacks, then haul them back"
+			return "Ram ATMs for cash"
 		4:
-			return "Vaults are in play — hunt them and haul one to the Pyramid"
+			return "Haul a vault in a Truck"
 		5:
-			return "Grab FedEx cargo at the airport and haul it downtown"
+			return "Grab FedEx cargo"
 		6:
-			return "Become a MATA Bus or hit the Zoo — bigger hauls win"
+			return "Bus or Zoo for big hauls"
 		7:
-			return "Tycoon hauls: stack vaults and keep the Pyramid fed"
+			return "Stack vaults"
 		_:
-			return "Become the Pyramid and fire Overdrive to finish the charge"
+			return "Become the Pyramid"
 
 
 func current_goal_text() -> String:

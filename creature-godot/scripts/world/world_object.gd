@@ -394,6 +394,13 @@ func _apply_fade(node: Node, faded: bool) -> void:
 		if ch is MeshInstance3D:
 			var mi := ch as MeshInstance3D
 			var mat := mi.material_override as StandardMaterial3D
+			if mat and faded and not mi.has_meta("own_fade_mat"):
+				# Scenery meshes share cached materials: fading the shared one
+				# turned every tree on the map see-through (Dec 5). Give this
+				# mesh its own copy the first time it fades.
+				mat = mat.duplicate() as StandardMaterial3D
+				mi.material_override = mat
+				mi.set_meta("own_fade_mat", true)
 			if mat:
 				mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA if faded else BaseMaterial3D.TRANSPARENCY_DISABLED
 				mat.albedo_color.a = 0.3 if faded else 1.0

@@ -16,6 +16,14 @@
 
 A clean boot (no script errors printed) = all scripts compile. Note: `--check-only` on individual scripts false-positives on autoload references (`GameState` etc.) — use the headless boot instead.
 
+**Street-hygiene audit** (run after any change to roads, landmarks, scatter, seeds or yard dressing):
+
+```powershell
+& "C:\godot47\Godot_v4.7-stable_win64_console.exe" --headless --path "F:\GdriveFS\My Drive\_DEV\Game\Creature_game\creature-godot" -s res://scripts/debug/layout_audit.gd
+```
+
+It must print `[audit] PASS` and exit 0. Each `FAIL` line names the object, the tile and the reason (road, plaza, water, solid tile, crowded parallel roads, or a park).
+
 ## Playtest rule (portrait first)
 
 The game is **mainly intended to be played in mobile vertical / portrait**. When you playtest (editor or exported web):

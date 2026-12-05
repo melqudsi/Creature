@@ -14,7 +14,7 @@ extends Node3D
 ## decelerating car is a harmless bump — only a car genuinely moving at speed
 ## into a player can kill, and the lethal hitbox is smaller than the model so
 ## grazes don't count. While yielded, the car holds, flashes hazards, and
-## invites a hijack ("Become this car!"). It stays stopped while you are in
+## invites a hijack (the Become button). It stays stopped while you are in
 ## the danger zone, plus a short grace after you leave, then eases away.
 
 const TARGET_ALTIMAS := 26
@@ -706,18 +706,8 @@ func _attach_vehicle_lights(node: Node3D, type_key: String) -> void:
 		lamp.material_override = mat
 		lamp.position = Vector3(0.22 * side, 0.28, rear_z)
 		lights.add_child(lamp)
-	var prompt := Label3D.new()
-	prompt.name = "HijackPrompt"
-	prompt.text = "Become this car!"
-	prompt.font_size = 52
-	prompt.modulate = Color(1.0, 0.9, 0.25, 1.0)
-	prompt.outline_modulate = Color(0.05, 0.04, 0.02, 1.0)
-	prompt.outline_size = 12
-	prompt.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	prompt.no_depth_test = true
-	prompt.position = Vector3(0, 1.55, 0)
-	prompt.visible = false
-	node.add_child(prompt)
+	# (Dec 5: the floating "Become this car!" label is gone — the flashing
+	# hazards plus the Become button say it.)
 
 
 func _update_vehicle_lights(v: Dictionary, braking: bool, stopped: bool) -> void:
@@ -739,17 +729,4 @@ func _update_vehicle_lights(v: Dictionary, braking: bool, stopped: bool) -> void
 				if mat:
 					mat.emission_energy_multiplier = 2.4 * pulse
 					mat.albedo_color = Color(0.95, 0.1, 0.06, 1.0) if pulse > 0.05 else Color(0.25, 0.04, 0.04, 1.0)
-	var prompt := node.get_node_or_null("HijackPrompt")
-	if prompt:
-		var show := stopped
-		var player := GameState.player_creature
-		if show and player != null and is_instance_valid(player) and player.is_alien_form() and not player.is_dead:
-			var d := Vector2(node.position.x, node.position.z).distance_to(Vector2(player.position.x, player.position.z))
-			var lingering := v == _claim_linger_v and Time.get_ticks_msec() <= _claim_linger_until_msec and is_vehicle_claimable(v)
-			show = d <= CLAIM_RADIUS * GameConfig.TILE_SIZE or lingering
-		else:
-			show = false
-		prompt.visible = show
-		if show:
-			(prompt as Label3D).text = "Become this %s!" % vehicle_display(v)
 

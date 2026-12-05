@@ -37,7 +37,7 @@ corner_radius_bottom_right = 2
 corner_radius_bottom_left = 2
 
 [resource]
-default_font_size = 14
+default_font_size = 24
 Panel/styles/panel = SubResource("StyleBoxFlat_panel")
 Button/styles/normal = SubResource("StyleBoxFlat_button")
 Button/styles/hover = SubResource("StyleBoxFlat_button_hover")

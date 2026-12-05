@@ -124,7 +124,10 @@ func _build_pad() -> void:
 	_beam.position = Vector3(0, 1.65, 0)
 	add_child(_beam)
 	_label = Label3D.new()
-	_label.text = "DEPOSIT CASH — ANY SIDE"
+	# Dec 5: no standing caption — the glowing rim reads on its own. The label
+	# only appears for BLASTOFF.
+	_label.text = ""
+	_label.visible = false
 	_label.font_size = 68
 	_label.modulate = Color(0.85, 0.98, 1.0)
 	_label.outline_modulate = Color(0.02, 0.04, 0.08, 1.0)
@@ -201,8 +204,10 @@ func _apply_charge(_charge: int = 0) -> void:
 	# the leftover "BLASTOFF" label up until the game was restarted.
 	if RunManager.is_blastoff():
 		_label.text = "BLASTOFF"
+		_label.visible = true
 	else:
-		_label.text = "DEPOSIT CASH — ANY SIDE"
+		_label.text = ""
+		_label.visible = false
 
 
 var _stage_rings: Array[MeshInstance3D] = []

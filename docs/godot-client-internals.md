@@ -18,7 +18,7 @@ Godot **4.7+**, Forward+. Main scene `scenes/main.tscn`. Use `class_name` + type
 | `scripts/autoload/game_sfx.gd` | Autoload `GameSfx`: procedural 16-bit PCM SFX (spawn, pickup, shapeshift, death, explosion, ATM, stage-up, error, deposit) plus a menu mute toggle |
 
 | `scripts/ui/pyramid_hud.gd` (+ `scenes/ui/pyramid_hud.tscn`) | Beacon Charge bar (centered under the top ? help button, y≈80), dynamic objective via `current_objective_text()`, Overdrive indicator, Blastoff recap + Start New Run (`run_reset` hides the recap and refreshes Stage 1) |
-| `scripts/world/deposit_pad.gd` | Glowing gold rim around the Pyramid plinth (all four sides), label `"DEPOSIT CASH — ANY SIDE"` unless `is_blastoff()` (`"BLASTOFF"`), charge-scaled Pyramid beacon beam, deposit burst FX at the actual rim; listens to `run_reset` so a new run never leaves a leftover Blastoff label |
+| `scripts/world/deposit_pad.gd` | Glowing gold rim around the Pyramid plinth (all four sides), no label except `"BLASTOFF"` during `is_blastoff()` (Dec 5 text pass), charge-scaled Pyramid beacon beam, deposit burst FX at the actual rim; listens to `run_reset` so a new run never leaves a leftover Blastoff label |
 | `scripts/forms/form_defs.gd` | `FormDefs`: per-form speed/radius/kind/visual, carry rules, kill matrix, death lines |
 | `scripts/forms/object_mesh.gd` | `ObjectMesh`: procedural meshes shared by props + shapeshifted players; human rig + `animate_biped` |
 | `scripts/units/creature.gd` | Player/remote creature: movement, shapeshift, contacts/kills, carrying, specials, house actions, death |
@@ -87,3 +87,15 @@ The top-left menu dropdown uses `z_index = 80` and an opaque dark panel style so
 - HUD helpers that run every frame (for example `pyramid_hud._set_buff_chrome_hidden`) must stay cheap and must never call `_refresh()` synchronously. Act only on a state change and use `call_deferred`. `_refresh()` and `_show_recap()` have re-entry guards. A sync cycle `_refresh → _show_recap → _set_buff_chrome_hidden → _refresh` froze the web build at Blastoff.
 - Every `while` loop needs an explicit bound. GridNav caps Bresenham at `dx + dy + 2`, path reconstruction at `came_from.size() + 1`, and A* expansions at `MAP_W * MAP_H + 64`. Await loops that yield a frame (`await get_tree().process_frame`) are fine.
 - `RunManager.blastoff_started` fires only on a live transition (a row had already been ingested). A page load into an existing Blastoff shows the recap through `run_updated`.
+
+### Street hygiene and layout audit (build 2026-12-05b)
+
+- `MemphisLayout` has these helpers:
+  - `object_tile_ok(type, tile)` is the single rule for where a `world_objects` row may rest. It rejects roads (except potholes and cones), water, the plaza, blocked tiles and Zoo habitats, and it keeps vehicles out of parks.
+  - `prop_spot_ok(p, radius)` checks decorative props.
+  - `nearest_curb_tile(from)` finds parked-car slots.
+  - `tidy_object_tile(type, tile)` gives the nearest legal tile.
+  - `suburb_dressing_plan()` is the deterministic yard-prop list. `WorldMap._build_suburb_dressing` builds from it.
+- These callers go through the helpers: `GameConfig.random_open_tile_in_rect`, `reseed_tile_for_type`, `tidy_seed_entries` (fallback seed), `NetworkService._spread_seed_rows` (live seed and Start New Run), and `Creature` pop-out (curbs a car left on a road).
+- `scripts/debug/layout_audit.gd` (`extends SceneTree`) is the regression test: `godot --headless --path creature-godot -s res://scripts/debug/layout_audit.gd`. It prints `[audit] PASS` and exits 0, or lists each `FAIL` and exits 1. Autoload identifiers are not available under `-s`, so anything the audit calls must live in `MemphisLayout` or `GameConfig`, not `WorldMap`.
+- `WorldObject._apply_fade` gives each faded mesh its own material copy, because `ObjectMesh._mat()` materials are shared cache entries.

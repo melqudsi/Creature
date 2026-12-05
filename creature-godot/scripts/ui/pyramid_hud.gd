@@ -32,6 +32,11 @@ var _buff_stage := 0
 var _buff_busy := false
 const FEED_MAX := 4
 const FEED_LIFE := 6.5
+## Dec 5: minimum HUD text sizes (design units — the short screen side is
+## always 720, so 24 ≈ 13 pt on a 390 pt-wide iPhone).
+const HUD_FONT_MAIN := 34
+const HUD_FONT_GOAL := 30
+const HUD_FONT_SMALL := 26
 
 
 func _ready() -> void:
@@ -55,12 +60,20 @@ func _ready() -> void:
 		if n:
 			n.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if _goal:
+		_goal.add_theme_font_size_override("font_size", HUD_FONT_GOAL)
 		_goal.add_theme_color_override("font_color", Color(0.95, 0.9, 0.7))
 		_goal.add_theme_color_override("font_outline_color", Color(0.05, 0.05, 0.08, 0.9))
 		_goal.add_theme_constant_override("outline_size", 6)
-		_goal.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		# One line, never wrapped: an autowrapped label shorter than its line
+		# height renders nothing at all (the goal vanished in portrait).
+		_goal.autowrap_mode = TextServer.AUTOWRAP_OFF
 		_goal.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		_goal.clip_text = true
+		_goal.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	if _overdrive:
+		_overdrive.add_theme_font_size_override("font_size", HUD_FONT_SMALL)
 	if _label:
+		_label.add_theme_font_size_override("font_size", HUD_FONT_MAIN)
 		_label.add_theme_color_override("font_color", Color(1, 1, 1))
 		_label.add_theme_color_override("font_outline_color", Color(0.05, 0.05, 0.08, 0.9))
 		_label.add_theme_constant_override("outline_size", 4)
@@ -213,11 +226,7 @@ func _refresh_body() -> void:
 			_label.text += "  (local)"
 	_refresh_bag_pill()
 	if _goal:
-		var obj_txt := RunManager.current_objective_text()
-		if not obj_txt.is_empty():
-			_goal.text = obj_txt
-		else:
-			_goal.text = RunManager.next_milestone_cue() if RunManager.has_method("next_milestone_cue") else ""
+		_goal.text = RunManager.current_objective_text()
 	_refresh_milestone()
 	if RunManager.is_blastoff() and _recap and not _recap.visible:
 		_show_recap()
@@ -226,10 +235,15 @@ func _refresh_body() -> void:
 		_refresh_stats_panel()
 
 
+## Dec 5 text pass: the "$X to Stage N — Name" line is retired from the main
+## HUD (it lives in Stats). The top cluster is money/stage, one short goal
+## line and the bag count.
+const SHOW_MILESTONE_LINE := false
+
 func _refresh_milestone() -> void:
 	if _milestone == null:
 		return
-	if not RunManager.is_available() or RunManager.is_blastoff():
+	if not SHOW_MILESTONE_LINE or not RunManager.is_available() or RunManager.is_blastoff():
 		_milestone.visible = false
 		return
 	var cue := RunManager.next_milestone_cue() if RunManager.has_method("next_milestone_cue") else ""
@@ -312,7 +326,7 @@ func _build_milestone() -> void:
 	_milestone.name = "MilestoneCue"
 	_milestone.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_milestone.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_milestone.add_theme_font_size_override("font_size", 13)
+	_milestone.add_theme_font_size_override("font_size", HUD_FONT_SMALL)
 	_milestone.add_theme_color_override("font_color", Color(1.0, 0.86, 0.35))
 	_milestone.add_theme_color_override("font_outline_color", Color(0.04, 0.04, 0.07, 0.95))
 	_milestone.add_theme_constant_override("outline_size", 6)
@@ -326,7 +340,7 @@ func _build_stats() -> void:
 	_stats_btn.focus_mode = Control.FOCUS_NONE
 	_stats_btn.z_index = 12
 	_stats_btn.custom_minimum_size = Vector2(80, 52)
-	_stats_btn.add_theme_font_size_override("font_size", 16)
+	_stats_btn.add_theme_font_size_override("font_size", HUD_FONT_SMALL)
 	_style_chip(_stats_btn)
 	_stats_btn.pressed.connect(_toggle_stats)
 	add_child(_stats_btn)
@@ -346,7 +360,7 @@ func _build_stats() -> void:
 	_stats_panel.add_theme_stylebox_override("panel", st)
 	_stats_body = Label.new()
 	_stats_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_stats_body.add_theme_font_size_override("font_size", 14)
+	_stats_body.add_theme_font_size_override("font_size", HUD_FONT_SMALL)
 	_stats_body.add_theme_color_override("font_color", Color(0.96, 0.94, 0.88))
 	_stats_body.add_theme_color_override("font_outline_color", Color(0.02, 0.03, 0.05, 0.9))
 	_stats_body.add_theme_constant_override("outline_size", 3)
@@ -400,51 +414,53 @@ func _layout_hud() -> void:
 	# canvas_items + expand keeps a wide viewport even in a tall phone window,
 	# so detect portrait by aspect, not just width.
 	var narrow := vw < 720.0 or vh > vw * 1.15
-	var bar_half := minf(220.0, maxf(140.0, (vw - 28.0) * 0.5))
+	# Dec 5: bigger, simpler top cluster — money/stage on the bar, one goal
+	# line, the bag count. (Milestone line retired; see SHOW_MILESTONE_LINE.)
+	var bar_half := minf(280.0, maxf(150.0, (vw - 28.0) * 0.5))
 	if narrow:
-		bar_half = minf(200.0, maxf(130.0, (vw - 36.0) * 0.5 - 8.0))
+		bar_half = minf(300.0, maxf(140.0, (vw - 40.0) * 0.5 - 12.0))
 	if _bar:
 		_bar.anchor_left = 0.5
 		_bar.anchor_right = 0.5
 		_bar.offset_left = -bar_half
 		_bar.offset_right = bar_half
-		_bar.offset_top = 80.0
-		_bar.offset_bottom = 104.0
+		_bar.offset_top = 74.0
+		_bar.offset_bottom = 120.0
 	if _label:
 		_label.anchor_left = 0.5
 		_label.anchor_right = 0.5
 		_label.offset_left = -bar_half
 		_label.offset_right = bar_half
-		_label.offset_top = 80.0
-		_label.offset_bottom = 104.0
+		_label.offset_top = 74.0
+		_label.offset_bottom = 120.0
 	if _milestone:
 		_milestone.anchor_left = 0.5
 		_milestone.anchor_right = 0.5
 		_milestone.offset_left = -bar_half - 20.0
 		_milestone.offset_right = bar_half + 20.0
-		_milestone.offset_top = 104.0
-		_milestone.offset_bottom = 122.0
+		_milestone.offset_top = 118.0
+		_milestone.offset_bottom = 146.0
 	if _goal:
 		_goal.anchor_left = 0.5
 		_goal.anchor_right = 0.5
-		_goal.offset_left = -minf(260.0, bar_half + 40.0)
-		_goal.offset_right = minf(260.0, bar_half + 40.0)
-		_goal.offset_top = 122.0
-		_goal.offset_bottom = 146.0
+		_goal.offset_left = -bar_half - 30.0
+		_goal.offset_right = bar_half + 30.0
+		_goal.offset_top = 124.0
+		_goal.offset_bottom = 166.0
 	if _bag_pill:
 		_bag_pill.anchor_left = 0.5
 		_bag_pill.anchor_right = 0.5
 		_bag_pill.offset_left = -110.0
 		_bag_pill.offset_right = 110.0
-		_bag_pill.offset_top = 146.0
-		_bag_pill.offset_bottom = 168.0
+		_bag_pill.offset_top = 170.0
+		_bag_pill.offset_bottom = 208.0
 	if _overdrive:
 		_overdrive.anchor_left = 0.5
 		_overdrive.anchor_right = 0.5
-		_overdrive.offset_left = -200.0
-		_overdrive.offset_right = 200.0
-		_overdrive.offset_top = 170.0
-		_overdrive.offset_bottom = 190.0
+		_overdrive.offset_left = -240.0
+		_overdrive.offset_right = 240.0
+		_overdrive.offset_top = 212.0
+		_overdrive.offset_bottom = 246.0
 	# Stats lives in the top-right header row (same band as the ? button),
 	# never under the Beacon bar or in the playfield. If the megaphone is
 	# showing, sit just to its left.
@@ -469,7 +485,7 @@ func _layout_hud() -> void:
 		_stats_panel.anchor_bottom = 0.0
 		var pw := minf(320.0, maxf(220.0, vw * 0.46))
 		# Drop below the Beacon cluster so the panel never covers the bar.
-		var cluster_bottom := 190.0 if (_overdrive and _overdrive.visible) else 172.0
+		var cluster_bottom := 250.0 if (_overdrive and _overdrive.visible) else 212.0
 		_stats_panel.offset_left = -12.0 - pw
 		_stats_panel.offset_right = -12.0
 		_stats_panel.offset_top = cluster_bottom
@@ -489,12 +505,12 @@ func _layout_hud() -> void:
 		_feed_box.anchor_right = 0.0
 		_feed_box.anchor_bottom = 0.0
 		_feed_box.offset_left = 12.0
-		_feed_box.offset_top = 198.0
+		_feed_box.offset_top = 280.0
 		var feed_w := minf(300.0, maxf(188.0, vw * 0.40))
 		if narrow:
 			feed_w = minf(240.0, maxf(180.0, vw * 0.36))
 		_feed_box.offset_right = 12.0 + feed_w
-		_feed_box.offset_bottom = 198.0 + 200.0
+		_feed_box.offset_bottom = 280.0 + 220.0
 
 
 func _toggle_stats() -> void:
@@ -570,7 +586,7 @@ func _push_feed(text: String, kind: String = "") -> void:
 	var lab := Label.new()
 	lab.text = text
 	lab.autowrap_mode = TextServer.AUTOWRAP_WORD
-	lab.add_theme_font_size_override("font_size", 13)
+	lab.add_theme_font_size_override("font_size", HUD_FONT_SMALL)
 	lab.add_theme_color_override("font_color", Color(0.96, 0.95, 0.88))
 	lab.add_theme_color_override("font_outline_color", Color(0.02, 0.03, 0.05, 0.95))
 	lab.add_theme_constant_override("outline_size", 4)
@@ -668,7 +684,7 @@ func _style_recap() -> void:
 	st.set_corner_radius_all(14)
 	_recap.add_theme_stylebox_override("panel", st)
 	if _recap_body:
-		_recap_body.add_theme_font_size_override("font_size", 16)
+		_recap_body.add_theme_font_size_override("font_size", 22)
 		_recap_body.add_theme_color_override("font_color", Color(0.96, 0.94, 0.86))
 
 
@@ -696,11 +712,18 @@ func _build_bag_pill() -> void:
 	_bag_pill.name = "BagPill"
 	_bag_pill.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_bag_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_bag_pill.add_theme_font_size_override("font_size", 14)
+	_bag_pill.add_theme_font_size_override("font_size", HUD_FONT_SMALL + 2)
+	_bag_pill.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var bag_sb := StyleBoxFlat.new()
+	bag_sb.bg_color = Color(0.04, 0.05, 0.09, 0.72)
+	bag_sb.set_corner_radius_all(19)
+	bag_sb.content_margin_left = 14
+	bag_sb.content_margin_right = 14
+	_bag_pill.add_theme_stylebox_override("normal", bag_sb)
 	_bag_pill.add_theme_color_override("font_color", Color(0.95, 0.95, 0.9))
 	_bag_pill.add_theme_color_override("font_outline_color", Color(0.04, 0.04, 0.07, 0.95))
 	_bag_pill.add_theme_constant_override("outline_size", 5)
-	_bag_pill.text = "Bag: 0/3"
+	_bag_pill.text = "Bag 0/3"
 	add_child(_bag_pill)
 
 
@@ -715,13 +738,13 @@ func _refresh_bag_pill(from_process: bool = false) -> void:
 	_bag_pill.visible = true
 	var full := bool(bag.get("full", false))
 	if full:
-		_bag_pill.text = "Bag full — head to Pyramid!"
+		_bag_pill.text = "%s  ·  full" % str(bag.get("label", "Bag"))
 		if from_process:
 			_bag_pulse += 0.08
 			var pulse := 0.55 + 0.45 * sin(_bag_pulse * 6.0)
 			_bag_pill.add_theme_color_override("font_color", Color(1.0, 0.85, 0.3).lerp(Color(1, 1, 1), pulse))
 	else:
-		_bag_pill.text = str(bag.get("label", "Bag: 0/3"))
+		_bag_pill.text = str(bag.get("label", "Bag 0/3"))
 		_bag_pill.add_theme_color_override("font_color", Color(0.95, 0.95, 0.9))
 
 
@@ -798,21 +821,21 @@ func _show_buff_modal(stage_n: int) -> void:
 
 	var title := Label.new()
 	if RunManager.has_method("is_join_buff_offer") and RunManager.is_join_buff_offer(stage_n):
-		title.text = "Joined Run #%d (Stage %d) — pick a starter buff!" % [RunManager.run_number, RunManager.stage]
+		title.text = "Pick a starter buff"
 	else:
-		title.text = "STAGE %d UNLOCKED!\nPick 1 Buff" % stage_n
+		title.text = "Stage %d! Pick a buff" % stage_n
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	title.add_theme_font_size_override("font_size", 22)
+	title.add_theme_font_size_override("font_size", HUD_FONT_MAIN)
 	title.add_theme_color_override("font_color", Color(1.0, 0.9, 0.45))
 	title.add_theme_color_override("font_outline_color", Color(0.04, 0.04, 0.07, 0.95))
 	title.add_theme_constant_override("outline_size", 6)
 	wrap.add_child(title)
 	var sub := Label.new()
-	sub.text = "Stage %d — %s\n%s" % [stage_n, RunDefs.stage_name(stage_n), RunDefs.stage_builtin_blurb(stage_n)]
+	sub.text = RunDefs.stage_name(stage_n)
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	sub.add_theme_font_size_override("font_size", 14)
+	sub.add_theme_font_size_override("font_size", HUD_FONT_SMALL)
 	sub.add_theme_color_override("font_color", Color(0.9, 0.88, 0.8))
 	wrap.add_child(sub)
 	for id in offers:
@@ -821,7 +844,7 @@ func _show_buff_modal(stage_n: int) -> void:
 		btn.custom_minimum_size = Vector2(0, 92)
 		btn.text = "%s\n%s" % [RunDefs.buff_title(str(id)), RunDefs.buff_effect(str(id))]
 		btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		btn.add_theme_font_size_override("font_size", 16)
+		btn.add_theme_font_size_override("font_size", HUD_FONT_SMALL)
 		var sb := StyleBoxFlat.new()
 		sb.bg_color = Color(0.08, 0.1, 0.16, 1.0)
 		sb.border_color = Color(0.95, 0.82, 0.35, 0.9)

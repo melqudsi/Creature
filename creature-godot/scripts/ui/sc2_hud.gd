@@ -17,7 +17,8 @@ extends Control
 @onready var move_hint: Label = $MoveHint
 @onready var top_bar: Panel = $TopBar
 
-const HELP_TEXT := "You crash-landed in Memphis. Welcome to Earth.\n\nMove: tap or click the ground. Pinch or scroll to zoom.\nCash is scattered around Memphis — The Dump (where you spawn) is a good first stop.\nHaul money to the glowing gold rim around the Pyramid downtown and deposit it on any of the four sides to power the Beacon.\nWhen you're carrying loot, a glowing arrow points to the nearest rim. Pyramid Autopilot walks you there.\n\nStage 1 you're slow on foot — Become a parked car in Downtown, Midtown, or the burbs, or step in front of a moving car: it stops, flashes its hazards, and offers Become this car!\nIf you get wedged, open the menu and tap Unstuck.\nEvery stage makes you faster and grows your bag (Stage 1 bag 3, Stage 2 bag 5, up to 14 at Stage 8); from Stage 2 on, you outrun the cars on foot.\nDrop sets your cash on the ground. It stays there for a few seconds and will not snap back until you walk away and return.\nStages 1–8 unlock new forms (cars, smoker, truck, bus, The Pyramid).\nVaults are heavy — only a Truck or MATA Bus can lift them.\nPark a smoker by houses to cook BBQ.\nRam an ATM with a car for a burst of bags. Become things by standing close and holding Become.\n\nGood luck, have fun, and don't die funny."
+## Dec 5 text pass: the whole game in five short lines.
+const HELP_TEXT := "Grab cash. Bring it to the Pyramid.\n\nTap to move · Pinch to zoom\nStand by a car, tap Become\nStep on the gold rim to deposit\nEvery stage: faster, bigger bag\nStuck? Menu → Unstuck"
 const HELP_GOLD := Color(1.0, 0.76, 0.16)
 
 var _last_region := ""
@@ -113,7 +114,7 @@ func _ready() -> void:
 	_build_respawn_choice()
 	if region_label:
 		region_label.text = ""
-		region_label.add_theme_font_size_override("font_size", 22)
+		region_label.add_theme_font_size_override("font_size", 24)
 	call_deferred("_refresh_stats")
 	# Inset the whole HUD away from iPhone notch/rounded corners/home bar in
 	# installed-PWA mode. Insets change on rotation (size_changed) and can
@@ -362,7 +363,7 @@ func _build_help_overlay() -> void:
 	_help_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_help_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_help_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_help_label.add_theme_font_size_override("font_size", 22)
+	_help_label.add_theme_font_size_override("font_size", 28)
 	_help_label.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_help_label.offset_left = 22.0
 	_help_label.offset_top = 18.0
@@ -441,22 +442,22 @@ func _layout_mobile_chrome() -> void:
 	var stamp_pad := 48.0 if OS.has_feature("web") else 20.0
 	if _help_panel:
 		var half_w := minf(320.0, maxf(150.0, vw * 0.5 - 12.0))
-		var half_h := minf(380.0, maxf(200.0, 260.0 if narrow else 200.0))
+		var half_h := 190.0 if narrow else 170.0
 		_help_panel.offset_left = -half_w
 		_help_panel.offset_right = half_w
 		_help_panel.offset_top = -half_h
 		_help_panel.offset_bottom = half_h
 	if _help_label:
-		_help_label.add_theme_font_size_override("font_size", 16 if narrow else 22)
+		_help_label.add_theme_font_size_override("font_size", 28)
 		_help_label.autowrap_mode = TextServer.AUTOWRAP_WORD
 	if toast_panel:
-		# Below the Beacon cluster. In portrait, sit to the right of the city feed
-		# so the two never overlap.
-		toast_panel.offset_top = 176.0
-		toast_panel.offset_bottom = 232.0 if narrow else 218.0
+		# Centered just below the Beacon cluster (bar / goal / bag); the city
+		# feed starts below it, so the two never overlap.
+		toast_panel.offset_top = 216.0
+		toast_panel.offset_bottom = 272.0
 		if narrow:
-			toast_panel.offset_left = 20.0
-			toast_panel.offset_right = minf(260.0, vw * 0.5 - 16.0)
+			toast_panel.offset_left = -minf(300.0, vw * 0.5 - 20.0)
+			toast_panel.offset_right = minf(300.0, vw * 0.5 - 20.0)
 		else:
 			var th := minf(230.0, maxf(150.0, vw * 0.5 - 16.0))
 			toast_panel.offset_left = -th
@@ -465,7 +466,7 @@ func _layout_mobile_chrome() -> void:
 		# Portrait: drop below the Beacon cluster so Sign Out doesn't cover the bar.
 		_menu_panel.offset_left = 12.0
 		_menu_panel.offset_right = 196.0
-		_menu_panel.offset_top = 176.0 if narrow else 70.0
+		_menu_panel.offset_top = 200.0 if narrow else 70.0
 	var left_span := minf(200.0, maxf(120.0, vw * 0.5 - 16.0))
 	var right_span := minf(200.0, maxf(40.0, vw * 0.5 - right_gutter))
 	if _haul_hint:
@@ -505,8 +506,8 @@ func _layout_mobile_chrome() -> void:
 	_layout_admin_close()
 	# Drop lives on the bottom-left, away from Become (right action bar).
 	if drop_button:
-		var drop_h := 44.0
-		var drop_w := 132.0
+		var drop_h := 56.0
+		var drop_w := 160.0
 		drop_button.custom_minimum_size = Vector2(drop_w, drop_h)
 		drop_button.anchor_left = 0.0
 		drop_button.anchor_top = 1.0
@@ -519,7 +520,7 @@ func _layout_mobile_chrome() -> void:
 		drop_button.offset_top = -48.0 - drop_h
 	var bar := get_node_or_null("ActionBar") as Control
 	if bar:
-		bar.offset_left = -204.0
+		bar.offset_left = -236.0
 		bar.offset_top = -400.0
 		bar.offset_right = -16.0
 		bar.offset_bottom = -stamp_pad
@@ -528,7 +529,7 @@ func _layout_mobile_chrome() -> void:
 		move_hint.offset_left = -hint_half
 		move_hint.offset_right = hint_half
 		move_hint.offset_bottom = -12.0 if not OS.has_feature("web") else -16.0
-		move_hint.offset_top = move_hint.offset_bottom - 24.0
+		move_hint.offset_top = move_hint.offset_bottom - 32.0
 
 
 ## Keep the bottom-left region label in sync with where the player is standing.
@@ -636,6 +637,13 @@ func _setup_action_buttons() -> void:
 	eat_button.pressed.connect(_on_eat_pressed)
 	house_button.pressed.connect(_on_house_pressed)
 	_add_pyramid_action_buttons()
+	# Dec 5: bigger theme text — long labels trim instead of overflowing.
+	for b in $ActionBar.get_children():
+		if b is Button:
+			(b as Button).clip_text = true
+			(b as Button).text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	drop_button.clip_text = true
+	drop_button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 
 func _player_form() -> String:
 	var c = GameState.player_creature
@@ -716,7 +724,6 @@ func _on_drop_pressed() -> void:
 		if now > _drop_armed_until:
 			_drop_armed_until = now + DROP_CONFIRM_MS
 			drop_button.text = "Tap again to drop"
-			GameState.show_toast("Tap Drop again to set your cash down")
 			return
 	_drop_armed_until = 0
 	c.drop_all()
@@ -748,7 +755,7 @@ func _build_haul_hint() -> void:
 	_haul_hint.offset_top = -118.0
 	_haul_hint.offset_right = 180.0
 	_haul_hint.offset_bottom = -70.0
-	_haul_hint.add_theme_font_size_override("font_size", 16)
+	_haul_hint.add_theme_font_size_override("font_size", 24)
 	_style_banner_button(_haul_hint, Color(0.12, 0.28, 0.38, 0.92), Color(0.45, 0.92, 1.0), Color(0.92, 0.98, 1.0))
 	_haul_hint.pressed.connect(_on_haul_hint_pressed)
 	add_child(_haul_hint)
@@ -761,7 +768,7 @@ func _build_haul_hint() -> void:
 	_deposit_banner.offset_top = -176.0
 	_deposit_banner.offset_right = 200.0
 	_deposit_banner.offset_bottom = -120.0
-	_deposit_banner.add_theme_font_size_override("font_size", 20)
+	_deposit_banner.add_theme_font_size_override("font_size", 26)
 	_style_banner_button(_deposit_banner, Color(0.85, 0.68, 0.12, 0.95), Color(1.0, 0.92, 0.35), Color(0.08, 0.05, 0.0))
 	_deposit_banner.pressed.connect(_on_deposit_pressed)
 	add_child(_deposit_banner)
@@ -792,9 +799,7 @@ func _update_haul_hint(c: Creature) -> void:
 		var can_dep := c.has_method("can_deposit_now") and c.can_deposit_now()
 		_deposit_banner.visible = can_dep
 		if can_dep:
-			var lab := "DEPOSIT  —  %s" % c.deposit_label().replace("Deposit ", "")
-			if c.has_method("_standing_on_deposit_pad") and c._standing_on_deposit_pad():
-				lab = "ON THE RIM  —  %s" % c.deposit_label()
+			var lab := str(c.deposit_label())
 			if _deposit_banner.text != lab:
 				_deposit_banner.text = lab
 	if not _haul_hint:
@@ -806,7 +811,7 @@ func _update_haul_hint(c: Creature) -> void:
 		show = true
 	_haul_hint.visible = show
 	if show:
-		var lab := "Pyramid Autopilot  ·  %d tiles  ▸" % tiles
+		var lab := "Autopilot  ·  %d" % tiles
 		if _haul_hint.text != lab:
 			_haul_hint.text = lab
 
@@ -825,7 +830,7 @@ func _build_context_hint() -> void:
 	_context_hint.visible = false
 	_context_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_context_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_context_hint.add_theme_font_size_override("font_size", 16)
+	_context_hint.add_theme_font_size_override("font_size", 24)
 	_context_hint.add_theme_color_override("font_color", Color(1.0, 0.92, 0.55))
 	_context_hint.add_theme_color_override("font_outline_color", Color(0.04, 0.04, 0.08, 0.95))
 	_context_hint.add_theme_constant_override("outline_size", 8)
@@ -865,7 +870,9 @@ func _build_pyramid_arrow() -> void:
 	_pyr_arrow.add_child(_pyr_arrow_head)
 	_pyr_arrow_label = Label.new()
 	_pyr_arrow_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_pyr_arrow_label.add_theme_font_size_override("font_size", 15)
+	_pyr_arrow_label.add_theme_font_size_override("font_size", 24)
+	# Dec 5: the edge arrow speaks for itself; distance lives on Autopilot.
+	_pyr_arrow_label.visible = false
 	_pyr_arrow_label.add_theme_color_override("font_color", Color(1.0, 0.9, 0.35))
 	_pyr_arrow_label.add_theme_color_override("font_outline_color", Color(0.04, 0.05, 0.1, 0.95))
 	_pyr_arrow_label.add_theme_constant_override("outline_size", 8)

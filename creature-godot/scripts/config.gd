@@ -24,7 +24,7 @@ const DEFAULT_CREATURE_NAME := "Creature"
 
 ## Visible build stamp so a loaded build can be identified at a glance.
 ## Keep this in sync with the build-stamp string in web/custom_shell.html.
-const BUILD_ID := "build 2026-12-05a"
+const BUILD_ID := "build 2026-12-05b"
 
 ## Landfill Dump: the spawn/respawn zone (now inside South Memphis — old-world
 ## coords + OLD_WORLD_OFFSET). All new players and respawns appear here.
@@ -136,9 +136,9 @@ static func slice5_seed_objects() -> Array:
 		{"key": "pothole", "tile": Vector2(30, 34)},   # Poplar
 		{"key": "pothole", "tile": Vector2(74, 35)},   # Poplar
 		{"key": "pothole", "tile": Vector2(112, 34)},  # Poplar
-		{"key": "pothole", "tile": Vector2(26, 29)},   # Union
+		{"key": "pothole", "tile": Vector2(19, 29)},   # Union (west of the plaza)
 		{"key": "pothole", "tile": Vector2(42, 8)},    # Summer
-		{"key": "pothole", "tile": Vector2(88, 9)},    # Summer
+		{"key": "pothole", "tile": Vector2(88, 13)},   # Yale (Summer ends at Bartlett St)
 		{"key": "pothole", "tile": Vector2(64, 77)},   # Winchester
 		{"key": "pothole", "tile": Vector2(118, 76)},  # Winchester
 		{"key": "pothole", "tile": Vector2(55, 70)},   # Elvis Presley
@@ -477,20 +477,15 @@ static func reseed_tile_for_type(type_key: String, current_tile: Vector2) -> Vec
 			var houses := MemphisLayout.house_tiles()
 			if not houses.is_empty():
 				var h: Vector2i = houses.pick_random()
-				return safe_drop_tile(Vector2(h) + Vector2(1, 0))
+				return MemphisLayout.tidy_object_tile("bbq_grill", safe_drop_tile(Vector2(h) + Vector2(1, 0)))
 			return random_open_tile()
 		"charger", "truck", "altima", "karen":
+			# Parked cars come back at a curb, never mid-lawn or mid-street.
 			var vreg: Variant = [
 				"Bartlett", "Cordova", "Germantown", "Collierville",
 				"East Memphis", "South Memphis", "Midtown",
 			].pick_random()
-			return random_open_tile_in_rect(region_rect(str(vreg)), true)
-		"karen":
-			var kreg: Variant = [
-				"Bartlett", "Cordova", "Germantown", "Collierville",
-				"East Memphis", "South Memphis",
-			].pick_random()
-			return random_open_tile_in_rect(region_rect(str(kreg)), true)
+			return MemphisLayout.nearest_curb_tile(random_open_tile_in_rect(region_rect(str(vreg)), true))
 		"atm":
 			return random_open_tile_in_rect(
 				region_rect(MemphisLayout.region_name(current_tile)), true)
@@ -527,7 +522,17 @@ static func fallback_world_objects() -> Array:
 	out.append_array(suburb_parked_vehicle_seed_objects())
 	out.append_array(city_parked_vehicle_seed_objects())
 	out.append_array(money_seed_objects())
-	return out
+	return tidy_seed_entries(out)
+
+## Street hygiene for {"key", "tile"} seed entries: anything but a pothole /
+## cone that would land on a road, the plaza, water or a solid tile is moved
+## off it (vehicles to a curb slot). LayoutAudit asserts this holds.
+static func tidy_seed_entries(entries: Array) -> Array:
+	for entry in entries:
+		var key := str(entry.get("key", ""))
+		var tile: Vector2 = entry["tile"]
+		entry["tile"] = MemphisLayout.tidy_object_tile(key, tile)
+	return entries
 
 ## Playable Memphis regions where money should appear (river + bridge excluded).
 static func money_spawn_regions() -> Array:
@@ -539,22 +544,24 @@ static func money_spawn_regions() -> Array:
 		out.append({"name": name, "rect": r["rect"] as Rect2i})
 	return out
 
-## Pick a walkable tile inside one region rect. `avoid_roads` keeps parked
-## vehicles / ATMs off the asphalt (NPC traffic would plow into them).
-static func random_open_tile_in_rect(rect: Rect2i, avoid_roads := false) -> Vector2:
+## Pick a walkable tile inside one region rect. Roads and the Pyramid plaza
+## are always avoided now (Dec 5: seeded cash / props / cars must never land
+## in the street); `avoid_roads` is kept for call-site compatibility.
+static func random_open_tile_in_rect(rect: Rect2i, avoid_roads := true) -> Vector2:
 	var blocked := MemphisLayout.blocked_tiles()
-	for _attempt in 48:
+	# Never the outer map ring (edge tiles are off-limits for objects).
+	rect = rect.intersection(Rect2i(1, 1, MAP_W - 2, MAP_H - 2))
+	if rect.size.x <= 0 or rect.size.y <= 0:
+		return MemphisLayout.tidy_object_tile("money_stack", LANDFILL_CENTER + Vector2(2, 0))
+	for _attempt in 64:
 		var ti := Vector2i(
 			randi_range(rect.position.x, rect.end.x - 1),
 			randi_range(rect.position.y, rect.end.y - 1)
 		)
-		if blocked.has(ti) or MemphisLayout.is_water(ti):
-			continue
-		if avoid_roads and MemphisLayout.is_road(ti):
+		if blocked.has(ti) or not MemphisLayout.object_tile_ok("money_stack", Vector2(ti)):
 			continue
 		return Vector2(ti)
-	var center := rect.get_center()
-	return Vector2(center)
+	return MemphisLayout.tidy_object_tile("money_stack", Vector2(rect.get_center()))
 
 ## A random walkable tile anywhere on the map (used for admin spawns / top-up).
 static func random_open_tile() -> Vector2:

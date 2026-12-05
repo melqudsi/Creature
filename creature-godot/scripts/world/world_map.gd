@@ -415,10 +415,14 @@ func _build_roads() -> void:
 		_add_road_labels(rect, horizontal, str(r["name"]), label_alongs, root)
 
 ## Where along the road (tile offsets from rect origin) name labels sit.
+## Dec 5: fewer, sparser names (one per ~40 tiles; none on short stubs) so the
+## streets read clean and the lane paint stays continuous.
 func _label_alongs(rect: Rect2i, horizontal: bool) -> Array[float]:
 	var len_tiles := rect.size.x if horizontal else rect.size.y
-	var count := maxi(1, int(len_tiles / 26.0))
 	var out: Array[float] = []
+	if len_tiles < 12:
+		return out
+	var count := maxi(1, int(len_tiles / 40.0))
 	for i in count:
 		out.append((float(i) + 0.5) * float(len_tiles) / float(count))
 	return out
@@ -607,7 +611,7 @@ func _build_landmarks() -> void:
 		_spawn_world_object("campus_hall", Vector3(wp.x, 0, wp.z), _buildings_root)
 	# Shelby Farms: park green, one lake, walking trail ring around it.
 	_add_ground_quad(MemphisLayout.SHELBY_RECT, Color(0.34, 0.56, 0.3), 0.032, root, "ShelbyFarms")
-	_add_landmark_label("SHELBY FARMS", Vector2(102.5, 34.2), root)
+	_add_landmark_label("SHELBY FARMS", Vector2(103.0, 26.6), root)
 	var lakec := MemphisLayout.SHELBY_LAKE_CENTER
 	var lake_wp := Vector3(lakec.x * GameConfig.TILE_SIZE, 0.04, lakec.y * GameConfig.TILE_SIZE)
 	var lake := MeshInstance3D.new()
@@ -657,96 +661,332 @@ func _build_landmarks() -> void:
 		var wp := GameConfig.tile_to_world(Vector2(site))
 		_spawn_world_object("kroger", Vector3(wp.x, 0, wp.z), _buildings_root)
 		_add_ground_quad(Rect2i(site + Vector2i(-1, 1), Vector2i(5, 2)), Color(0.42, 0.42, 0.44), 0.032, root, "KrogerLot")
-		_add_landmark_label("KROGER", Vector2(float(site.x) + 1.0, float(site.y) + 2.6), root)
+		# (No painted "KROGER" on the lot any more — the store sign says it.)
 
 func _build_memphis_zoo(parent: Node3D) -> void:
-	_add_ground_quad(MemphisLayout.ZOO_RECT, Color(0.42, 0.5, 0.32), 0.032, parent, "Zoo")
-	_add_ground_quad(MemphisLayout.ZOO_WALKWAY, Color(0.48, 0.44, 0.36), 0.033, parent, "ZooWalk")
-	_add_ground_quad(Rect2i(49, 26, 5, 3), Color(0.5, 0.46, 0.36), 0.033, parent, "ZooPlaza")
-	for enc in [MemphisLayout.TIGER_ENCLOSURE, MemphisLayout.BEAR_ENCLOSURE]:
-		_add_ground_quad(enc, Color(0.52, 0.46, 0.34), 0.034, parent, "ZooPen")
-	_add_landmark_label("TIGERS", Vector2(48.9, 24.2), parent)
-	_add_landmark_label("GRIZZLIES", Vector2(54.1, 24.2), parent)
-	_add_zoo_pen_props(parent)
-	_build_zoo_fences(parent)
-	_build_zoo_entrance(parent)
+	# Dec 5 redesign: grass grounds, paved paths, two landscaped habitats with
+	# water + rocks + shade trees, a central lagoon, gardens, kiosks, benches
+	# and an iron perimeter fence. No painted ground text.
+	var zoo := Node3D.new()
+	zoo.name = "MemphisZoo"
+	parent.add_child(zoo)
+	_add_ground_quad(MemphisLayout.ZOO_RECT, Color(0.36, 0.55, 0.30), 0.032, zoo, "ZooLawn")
+	_add_ground_quad(MemphisLayout.TIGER_ENCLOSURE, Color(0.62, 0.62, 0.34), 0.0335, zoo, "TigerHabitat")
+	_add_ground_quad(MemphisLayout.BEAR_ENCLOSURE, Color(0.30, 0.48, 0.27), 0.0335, zoo, "BearHabitat")
+	var path_col := Color(0.80, 0.72, 0.56)
+	_add_ground_quad(MemphisLayout.ZOO_CROSS_PATH, path_col, 0.0345, zoo, "ZooPath")
+	_add_ground_quad(MemphisLayout.ZOO_WALKWAY, path_col, 0.0345, zoo, "ZooWalk")
+	_add_ground_quad(MemphisLayout.ZOO_PLAZA, Color(0.76, 0.68, 0.52), 0.0342, zoo, "ZooPlaza")
+	_build_zoo_habitats(zoo)
+	_build_zoo_lagoon(zoo)
+	_build_zoo_gardens(zoo)
+	_build_zoo_fences(zoo)
+	_build_zoo_entrance(zoo)
 
-func _add_zoo_pen_props(parent: Node3D) -> void:
-	var rock_mat := _quad_mat(Color(0.45, 0.42, 0.38))
-	var log_mat := _quad_mat(Color(0.42, 0.3, 0.2))
-	for center in [
-		Vector2(MemphisLayout.TIGER_ENCLOSURE.position) + Vector2(1.6, 1.4),
-		Vector2(MemphisLayout.BEAR_ENCLOSURE.position) + Vector2(1.8, 1.7),
-	]:
-		var rock := MeshInstance3D.new()
+func _zoo_pond(parent: Node3D, center: Vector2, rx: float, rz: float) -> void:
+	var rim := MeshInstance3D.new()
+	var rim_mesh := CylinderMesh.new()
+	rim_mesh.top_radius = 1.0
+	rim_mesh.bottom_radius = 1.0
+	rim_mesh.height = 0.03
+	rim_mesh.radial_segments = 12
+	rim.mesh = rim_mesh
+	rim.material_override = _mat_lit(Color(0.58, 0.55, 0.50), 0.95)
+	rim.scale = Vector3(rx + 0.12, 1.0, rz + 0.12)
+	rim.position = Vector3(center.x, 0.036, center.y)
+	parent.add_child(rim)
+	var water := MeshInstance3D.new()
+	var wm := CylinderMesh.new()
+	wm.top_radius = 1.0
+	wm.bottom_radius = 1.0
+	wm.height = 0.02
+	wm.radial_segments = 12
+	water.mesh = wm
+	water.material_override = _water_material(1.5)
+	water.scale = Vector3(rx, 1.0, rz)
+	water.position = Vector3(center.x, 0.05, center.y)
+	parent.add_child(water)
+
+func _zoo_rock(parent: Node3D, pos: Vector2, size: float, yaw: float = 0.0) -> void:
+	var rock := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = size
+	sm.height = size * 1.3
+	sm.radial_segments = 6
+	sm.rings = 3
+	rock.mesh = sm
+	rock.material_override = _mat_lit(Color(0.56, 0.54, 0.50), 0.95)
+	rock.position = Vector3(pos.x, size * 0.45, pos.y)
+	rock.rotation.y = yaw
+	parent.add_child(rock)
+
+func _zoo_log(parent: Node3D, pos: Vector2, yaw: float) -> void:
+	var log := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.07
+	cm.bottom_radius = 0.08
+	cm.height = 0.6
+	cm.radial_segments = 6
+	log.mesh = cm
+	log.material_override = _mat_lit(Color(0.42, 0.29, 0.17), 0.9)
+	log.position = Vector3(pos.x, 0.08, pos.y)
+	log.rotation = Vector3(0, yaw, PI * 0.5)
+	parent.add_child(log)
+
+func _zoo_tree(parent: Node3D, pos: Vector2, scale: float = 1.0, evergreen: bool = false) -> void:
+	var tree := Node3D.new()
+	tree.position = Vector3(pos.x, 0, pos.y)
+	tree.scale = Vector3.ONE * scale
+	parent.add_child(tree)
+	var trunk := MeshInstance3D.new()
+	var tm := CylinderMesh.new()
+	tm.top_radius = 0.06
+	tm.bottom_radius = 0.09
+	tm.height = 0.6
+	tm.radial_segments = 6
+	trunk.mesh = tm
+	trunk.material_override = _mat_lit(Color(0.36, 0.25, 0.15), 0.9)
+	trunk.position = Vector3(0, 0.3, 0)
+	tree.add_child(trunk)
+	var crown := MeshInstance3D.new()
+	if evergreen:
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.02
+		cm.bottom_radius = 0.36
+		cm.height = 1.0
+		cm.radial_segments = 7
+		crown.mesh = cm
+		crown.material_override = _mat_lit(Color(0.12, 0.34, 0.20), 0.85)
+		crown.position = Vector3(0, 0.95, 0)
+	else:
 		var sm := SphereMesh.new()
-		sm.radius = 0.18
-		sm.height = 0.22
-		rock.mesh = sm
-		rock.material_override = rock_mat
-		rock.position = Vector3(center.x, 0.11, center.y)
-		parent.add_child(rock)
-		var log := MeshInstance3D.new()
+		sm.radius = 0.42
+		sm.height = 0.72
+		sm.radial_segments = 8
+		sm.rings = 4
+		crown.mesh = sm
+		crown.material_override = _mat_lit(Color(0.20, 0.50, 0.24), 0.85)
+		crown.position = Vector3(0, 0.82, 0)
+	tree.add_child(crown)
+
+func _zoo_bush(parent: Node3D, pos: Vector2, r: float = 0.24) -> void:
+	var bush := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = r
+	sm.height = r * 1.4
+	sm.radial_segments = 7
+	sm.rings = 3
+	bush.mesh = sm
+	bush.material_override = _mat_lit(Color(0.17, 0.42, 0.21), 0.9)
+	bush.position = Vector3(pos.x, r * 0.55, pos.y)
+	parent.add_child(bush)
+
+func _zoo_bench(parent: Node3D, pos: Vector2, yaw: float) -> void:
+	var bench := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.6, 0.07, 0.2)
+	bench.mesh = bm
+	bench.material_override = _mat_lit(Color(0.45, 0.30, 0.16), 0.8)
+	bench.position = Vector3(pos.x, 0.2, pos.y)
+	bench.rotation.y = yaw
+	parent.add_child(bench)
+
+func _zoo_lamp(parent: Node3D, pos: Vector2) -> void:
+	var pole := MeshInstance3D.new()
+	var pm := CylinderMesh.new()
+	pm.top_radius = 0.025
+	pm.bottom_radius = 0.035
+	pm.height = 0.9
+	pole.mesh = pm
+	pole.material_override = _mat_lit(Color(0.12, 0.22, 0.16), 0.5)
+	pole.position = Vector3(pos.x, 0.45, pos.y)
+	parent.add_child(pole)
+	var globe := MeshInstance3D.new()
+	var gm := SphereMesh.new()
+	gm.radius = 0.07
+	gm.height = 0.14
+	globe.mesh = gm
+	var gmat := _mat_lit(Color(1.0, 0.95, 0.8), 0.3)
+	gmat.emission_enabled = true
+	gmat.emission = Color(1.0, 0.9, 0.65)
+	gmat.emission_energy_multiplier = 0.6
+	globe.material_override = gmat
+	globe.position = Vector3(pos.x, 0.95, pos.y)
+	parent.add_child(globe)
+
+func _build_zoo_habitats(parent: Node3D) -> void:
+	var tiger := MemphisLayout.TIGER_ENCLOSURE
+	var bear := MemphisLayout.BEAR_ENCLOSURE
+	var t0 := Vector2(tiger.position)
+	var b0 := Vector2(bear.position)
+	# Tiger habitat: sunny savanna, rock outcrop, a plunge pool, logs, shade trees.
+	_zoo_pond(parent, t0 + Vector2(1.3, 1.1), 0.75, 0.55)
+	_zoo_rock(parent, t0 + Vector2(5.6, 0.8), 0.42, 0.3)
+	_zoo_rock(parent, t0 + Vector2(6.2, 1.4), 0.3, 1.1)
+	_zoo_rock(parent, t0 + Vector2(5.1, 1.5), 0.24, 2.0)
+	_zoo_log(parent, t0 + Vector2(3.4, 2.7), 0.4)
+	_zoo_tree(parent, t0 + Vector2(3.0, 0.6), 1.05)
+	_zoo_tree(parent, t0 + Vector2(0.6, 2.9), 0.85)
+	_zoo_bush(parent, t0 + Vector2(6.4, 3.1))
+	_zoo_bush(parent, t0 + Vector2(4.4, 0.5), 0.2)
+	# Bear habitat: forest floor, a big swimming pond, boulders, logs, pines.
+	_zoo_pond(parent, b0 + Vector2(5.2, 1.3), 1.1, 0.75)
+	_zoo_rock(parent, b0 + Vector2(1.2, 1.0), 0.45, 0.6)
+	_zoo_rock(parent, b0 + Vector2(1.8, 0.6), 0.3, 1.6)
+	_zoo_rock(parent, b0 + Vector2(3.9, 0.7), 0.26, 0.2)
+	_zoo_log(parent, b0 + Vector2(2.8, 2.6), -0.5)
+	_zoo_log(parent, b0 + Vector2(3.2, 2.9), 0.9)
+	_zoo_tree(parent, b0 + Vector2(0.6, 2.8), 1.0, true)
+	_zoo_tree(parent, b0 + Vector2(6.4, 3.0), 0.9, true)
+	_zoo_tree(parent, b0 + Vector2(3.2, 0.5), 0.8, true)
+	_zoo_bush(parent, b0 + Vector2(2.2, 3.2))
+
+func _build_zoo_lagoon(parent: Node3D) -> void:
+	var lag := MemphisLayout.ZOO_LAGOON
+	var c := Vector2(lag.position) + Vector2(lag.size) * 0.5
+	_zoo_pond(parent, c, float(lag.size.x) * 0.5 - 0.2, float(lag.size.y) * 0.5 - 0.15)
+	# Little island with a palm-ish tree and a fountain jet.
+	var island := MeshInstance3D.new()
+	var im := CylinderMesh.new()
+	im.top_radius = 0.38
+	im.bottom_radius = 0.45
+	im.height = 0.08
+	im.radial_segments = 8
+	island.mesh = im
+	island.material_override = _mat_lit(Color(0.34, 0.52, 0.28), 0.9)
+	island.position = Vector3(c.x - 0.55, 0.07, c.y - 0.2)
+	parent.add_child(island)
+	_zoo_tree(parent, Vector2(c.x - 0.55, c.y - 0.2), 0.7)
+	var jet := MeshInstance3D.new()
+	var jm := CylinderMesh.new()
+	jm.top_radius = 0.03
+	jm.bottom_radius = 0.09
+	jm.height = 0.5
+	jet.mesh = jm
+	var jmat := _mat_lit(Color(0.85, 0.95, 1.0), 0.2)
+	jmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	jmat.albedo_color = Color(0.85, 0.95, 1.0, 0.7)
+	jet.material_override = jmat
+	jet.position = Vector3(c.x + 0.7, 0.3, c.y + 0.1)
+	parent.add_child(jet)
+
+func _build_zoo_gardens(parent: Node3D) -> void:
+	var z := MemphisLayout.ZOO_RECT
+	var x0 := float(z.position.x)
+	var x1 := float(z.end.x)
+	# Kiosks (gift shop west, snack stand east): small boxes with awnings.
+	var awnings := [Color(0.80, 0.22, 0.18), Color(0.16, 0.48, 0.42)]
+	for i in MemphisLayout.ZOO_KIOSKS.size():
+		var k: Vector2i = MemphisLayout.ZOO_KIOSKS[i]
+		var kc := Vector2(k) + Vector2(0.5, 0.5)
+		var body := MeshInstance3D.new()
 		var bm := BoxMesh.new()
-		bm.size = Vector3(0.35, 0.08, 0.16)
-		log.mesh = bm
-		log.material_override = log_mat
-		log.position = Vector3(center.x - 0.32, 0.05, center.y + 0.26)
-		log.rotation.y = 0.35
-		parent.add_child(log)
+		bm.size = Vector3(0.9, 0.6, 0.75)
+		body.mesh = bm
+		body.material_override = _mat_lit(Color(0.92, 0.86, 0.72), 0.85)
+		body.position = Vector3(kc.x, 0.3, kc.y)
+		parent.add_child(body)
+		var roof := MeshInstance3D.new()
+		var rm := BoxMesh.new()
+		rm.size = Vector3(1.05, 0.08, 0.9)
+		roof.mesh = rm
+		roof.material_override = _mat_lit(awnings[i % awnings.size()], 0.8)
+		roof.position = Vector3(kc.x, 0.64, kc.y)
+		parent.add_child(roof)
+		var awn := MeshInstance3D.new()
+		var am := BoxMesh.new()
+		am.size = Vector3(0.95, 0.04, 0.3)
+		awn.mesh = am
+		awn.material_override = roof.material_override
+		awn.position = Vector3(kc.x, 0.5, kc.y + 0.5)
+		awn.rotation.x = 0.35
+		parent.add_child(awn)
+	# Garden trees + bushes framing the entry plaza and the perimeter.
+	for p in [Vector2(41.0, 25.6), Vector2(45.3, 26.9), Vector2(54.7, 26.9), Vector2(58.6, 25.4),
+			Vector2(40.6, 27.3), Vector2(59.3, 27.3)]:
+		_zoo_tree(parent, p, 0.9)
+	for p in [Vector2(42.2, 27.4), Vector2(44.6, 25.5), Vector2(46.2, 27.5), Vector2(53.8, 27.5),
+			Vector2(55.4, 25.5), Vector2(57.6, 27.4), Vector2(47.4, 23.5), Vector2(52.6, 23.5)]:
+		_zoo_bush(parent, p, 0.2)
+	# Benches + lamps along the cross path.
+	for bx in [43.5, 46.5, 53.5, 56.5]:
+		_zoo_bench(parent, Vector2(bx, 24.85), 0.0)
+	for lx in [x0 + 1.2, 48.6, 51.4, x1 - 1.2]:
+		_zoo_lamp(parent, Vector2(lx, 24.9))
 
 func _build_zoo_fences(parent: Node3D) -> void:
-	var fence_mat := _quad_mat(Color(0.52, 0.44, 0.32))
-	_add_pen_fence(parent, MemphisLayout.TIGER_ENCLOSURE, fence_mat)
-	_add_pen_fence(parent, MemphisLayout.BEAR_ENCLOSURE, fence_mat)
-	# A short center divider keeps pens visually distinct but does not block the
-	# south openings.
-	_add_fence_segment(parent, Vector2(51.0, 23.0), Vector2(51.0, 26.2), fence_mat)
+	# Habitats: low stone walls, open on the path side (south) so players can
+	# reach the animals to Become them.
+	var wall_mat := _mat_lit(Color(0.62, 0.58, 0.52), 0.95)
+	for enc in [MemphisLayout.TIGER_ENCLOSURE, MemphisLayout.BEAR_ENCLOSURE]:
+		_add_pen_wall(parent, enc, wall_mat)
+	# Perimeter: dark-green iron fence around the grounds, gap at the gate.
+	var iron := _mat_lit(Color(0.10, 0.22, 0.15), 0.5)
+	var z := MemphisLayout.ZOO_RECT
+	var x0 := float(z.position.x) + 0.1
+	var x1 := float(z.end.x) - 0.1
+	var y0 := float(z.position.y) + 0.1
+	var y1 := float(z.end.y) - 0.1
+	var gx := float(MemphisLayout.ZOO_GATE_TILE.x)
+	_add_iron_fence(parent, Vector2(x0, y0), Vector2(x1, y0), iron)
+	_add_iron_fence(parent, Vector2(x0, y0), Vector2(x0, y1), iron)
+	_add_iron_fence(parent, Vector2(x1, y0), Vector2(x1, y1), iron)
+	_add_iron_fence(parent, Vector2(x0, y1), Vector2(gx - 1.8, y1), iron)
+	_add_iron_fence(parent, Vector2(gx + 1.8, y1), Vector2(x1, y1), iron)
 
-func _add_pen_fence(parent: Node3D, rect: Rect2i, mat: StandardMaterial3D) -> void:
+func _add_pen_wall(parent: Node3D, rect: Rect2i, mat: StandardMaterial3D) -> void:
 	var x0 := float(rect.position.x)
 	var x1 := float(rect.end.x)
 	var y0 := float(rect.position.y)
 	var y1 := float(rect.end.y)
 	var gap_center := (x0 + x1) * 0.5
-	var gap_half := 0.45
-	# North + side rails.
-	_add_fence_segment(parent, Vector2(x0, y0), Vector2(x1, y0), mat)
-	_add_fence_segment(parent, Vector2(x0, y0), Vector2(x0, y1), mat)
-	_add_fence_segment(parent, Vector2(x1, y0), Vector2(x1, y1), mat)
-	# South split rails with a centered player/animal opening.
-	_add_fence_segment(parent, Vector2(x0, y1), Vector2(gap_center - gap_half, y1), mat)
-	_add_fence_segment(parent, Vector2(gap_center + gap_half, y1), Vector2(x1, y1), mat)
-	for p in [
-		Vector2(x0, y0), Vector2(x1, y0), Vector2(x0, y1), Vector2(x1, y1),
-		Vector2(gap_center - gap_half, y1), Vector2(gap_center + gap_half, y1)
-	]:
-		_add_fence_post(parent, p, mat)
+	var gap_half := 0.6
+	_add_wall_segment(parent, Vector2(x0, y0), Vector2(x1, y0), mat)
+	_add_wall_segment(parent, Vector2(x0, y0), Vector2(x0, y1), mat)
+	_add_wall_segment(parent, Vector2(x1, y0), Vector2(x1, y1), mat)
+	_add_wall_segment(parent, Vector2(x0, y1), Vector2(gap_center - gap_half, y1), mat)
+	_add_wall_segment(parent, Vector2(gap_center + gap_half, y1), Vector2(x1, y1), mat)
 
-func _add_fence_segment(parent: Node3D, a: Vector2, b: Vector2, mat: StandardMaterial3D) -> void:
+func _add_wall_segment(parent: Node3D, a: Vector2, b: Vector2, mat: StandardMaterial3D) -> void:
 	var d := b - a
 	var seg_len := d.length()
 	if seg_len < 0.04:
 		return
-	var rail := MeshInstance3D.new()
+	var wall := MeshInstance3D.new()
 	var box := BoxMesh.new()
-	box.size = Vector3(seg_len, 0.2, 0.045)
-	rail.mesh = box
-	rail.material_override = mat
+	box.size = Vector3(seg_len + 0.12, 0.22, 0.12)
+	wall.mesh = box
+	wall.material_override = mat
 	var mid := (a + b) * 0.5
-	rail.position = Vector3(mid.x, 0.1, mid.y)
-	# Box length is along +X, so rotate from X-axis to segment direction.
-	rail.rotation.y = -atan2(d.y, d.x)
-	parent.add_child(rail)
+	wall.position = Vector3(mid.x, 0.11, mid.y)
+	wall.rotation.y = -atan2(d.y, d.x)
+	parent.add_child(wall)
 
-func _add_fence_post(parent: Node3D, p: Vector2, mat: StandardMaterial3D) -> void:
-	var pole := MeshInstance3D.new()
-	var pm := BoxMesh.new()
-	pm.size = Vector3(0.07, 0.26, 0.07)
-	pole.mesh = pm
-	pole.material_override = mat
-	pole.position = Vector3(p.x, 0.13, p.y)
-	parent.add_child(pole)
+func _add_iron_fence(parent: Node3D, a: Vector2, b: Vector2, mat: StandardMaterial3D) -> void:
+	var d := b - a
+	var seg_len := d.length()
+	if seg_len < 0.04:
+		return
+	for h in [0.12, 0.3]:
+		var rail := MeshInstance3D.new()
+		var box := BoxMesh.new()
+		box.size = Vector3(seg_len, 0.03, 0.03)
+		rail.mesh = box
+		rail.material_override = mat
+		var mid := (a + b) * 0.5
+		rail.position = Vector3(mid.x, h, mid.y)
+		rail.rotation.y = -atan2(d.y, d.x)
+		parent.add_child(rail)
+	var posts := maxi(1, int(seg_len / 1.0))
+	for i in posts + 1:
+		var p := a + d * (float(i) / float(posts))
+		var post := MeshInstance3D.new()
+		var pm := BoxMesh.new()
+		pm.size = Vector3(0.05, 0.36, 0.05)
+		post.mesh = pm
+		post.material_override = mat
+		post.position = Vector3(p.x, 0.18, p.y)
+		parent.add_child(post)
 
 func _build_zoo_entrance(parent: Node3D) -> void:
 	var gate := Vector2(MemphisLayout.ZOO_GATE_TILE)
@@ -758,7 +998,7 @@ func _build_zoo_entrance(parent: Node3D) -> void:
 	const PYLON_W := 0.85
 	const PYLON_D := 0.65
 	const CAP_H := 0.32
-	var pz := gate.y + 0.55
+	var pz := gate.y + 0.42
 	for side in [-1.0, 1.0]:
 		var px: float = gate.x + side * 1.35
 		var pylon := MeshInstance3D.new()
@@ -1552,7 +1792,7 @@ func _build_downtown_lamps() -> void:
 	# only, no extra OmniLights (keeps the WebGL/Forward+ budget light).
 	var tiles: Array[Vector2] = [
 		Vector2(25, 27), Vector2(29, 27), Vector2(24, 22), Vector2(30, 22),
-		Vector2(22, 25), Vector2(32, 25), Vector2(27, 20), Vector2(21, 29),
+		Vector2(23, 25), Vector2(32, 25), Vector2(27, 20), Vector2(20, 30),
 	]
 	var pole_mat := StandardMaterial3D.new()
 	pole_mat.albedo_color = Color(0.16, 0.16, 0.18)
@@ -1563,6 +1803,9 @@ func _build_downtown_lamps() -> void:
 	bulb_mat.emission = Color(1.0, 0.85, 0.45)
 	bulb_mat.emission_energy_multiplier = 1.8
 	for tile in tiles:
+		# Two of these used to stand in Front St's lanes.
+		if MemphisLayout.is_road(Vector2i(int(tile.x), int(tile.y))):
+			continue
 		var wp := GameConfig.tile_to_world(tile)
 		var lamp := Node3D.new()
 		lamp.position = Vector3(wp.x, 0, wp.z)
@@ -2669,35 +2912,25 @@ func _build_suburb_dressing() -> void:
 	root = Node3D.new()
 	root.name = "SuburbDressing"
 	add_child(root)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = MemphisLayout.SCATTER_SEED + 77
-	var house_i := 0
-	for pos in MemphisLayout.house_tiles():
-		var region := MemphisLayout.region_name(Vector2(pos))
-		if not MemphisLayout.is_house_snap_region(region):
-			continue
-		if GameConfig.LANDFILL_RECT.has_point(pos):
-			continue
-		house_i += 1
-		var yaw := house_yaw(GameConfig.tile_to_world(Vector2(pos)))
-		var forward := Vector3(0, 0, -1).rotated(Vector3.UP, yaw)
-		var right := Vector3(1, 0, 0).rotated(Vector3.UP, yaw)
-		var wp := GameConfig.tile_to_world(Vector2(pos))
-		# Concrete driveway from the front door across the big front yard to the curb.
-		var drive_len := float(MemphisLayout.LOT_SETBACK) - 0.85
-		_add_prop(root, ObjectMesh.build_driveway(drive_len), wp + forward * (0.55 + drive_len * 0.5), yaw)
-		# Mailbox at the street end of the driveway, not against the house.
-		_add_prop(root, ObjectMesh.build_mailbox(), wp + forward * (float(MemphisLayout.LOT_SETBACK) - 1.15) - right * 0.7, yaw)
-		if rng.randf() < 0.22:
-			_add_prop(root, ObjectMesh.build_hedge(), wp + right * 2.2 + forward * 0.4, yaw)
-		if rng.randf() < 0.16:
-			_add_prop(root, ObjectMesh.build_fence_panel(house_i % 2 == 0), wp - forward * 1.6 + right * 0.4, yaw + PI * 0.5)
-		if rng.randf() < 0.10:
-			_add_prop(root, ObjectMesh.build_picnic(), wp - forward * 1.6 - right * 1.4, yaw)
-		elif rng.randf() < 0.12:
-			_add_prop(root, ObjectMesh.build_bbq_prop(), wp - forward * 1.5 - right * 1.2, yaw)
-		if house_i % 8 == 0:
-			_add_prop(root, ObjectMesh.build_yard_lamp(), wp + forward * 1.4 + right * 1.8, yaw)
+	for item in MemphisLayout.suburb_dressing_plan():
+		var node: Node3D = null
+		match str(item["kind"]):
+			"driveway":
+				node = ObjectMesh.build_driveway(float(MemphisLayout.LOT_SETBACK) - 0.85)
+			"mailbox":
+				node = ObjectMesh.build_mailbox()
+			"hedge":
+				node = ObjectMesh.build_hedge()
+			"fence":
+				node = ObjectMesh.build_fence_panel(bool(item.get("alt", false)))
+			"picnic":
+				node = ObjectMesh.build_picnic()
+			"bbq":
+				node = ObjectMesh.build_bbq_prop()
+			"yard_lamp":
+				node = ObjectMesh.build_yard_lamp()
+		_add_prop(root, node, item["pos"], float(item["yaw"]), float(item["radius"]))
+	print("[world] suburb dressing: %d props skipped (would touch a road/solid tile)" % dressing_rejects)
 	_build_density_dressing()
 
 
@@ -2799,7 +3032,7 @@ func _build_density_dressing() -> void:
 		bush_xf.append(Transform3D(Basis.IDENTITY, Vector3(wp.x, 0, wp.z)))
 		used[t] = true
 	# Park benches — these footprints are landmark-clear so skip that check.
-	for park in [MemphisLayout.TOM_LEE_RECT, MemphisLayout.SHELBY_RECT, Rect2i(54, 20, 8, 8)]:
+	for park in [MemphisLayout.TOM_LEE_RECT, MemphisLayout.SHELBY_RECT, MemphisLayout.OVERTON_RECT]:
 		for i in 4:
 			var t := Vector2i(
 				park.position.x + 1 + (i * 3 + 1) % maxi(1, park.size.x - 2),
@@ -2959,8 +3192,17 @@ func _make_static_multimesh(node_name: String, mesh: Mesh, mat: Material, xforms
 	return inst
 
 
-func _add_prop(parent: Node3D, node: Node3D, world_pos: Vector3, yaw: float) -> void:
+## Every decorative prop goes through here. Street hygiene (Dec 5): a prop
+## whose footprint (`radius`, world units) would touch a road, the river, the
+## Pyramid plaza or a solid tile is dropped instead of planted in the street.
+var dressing_rejects := 0
+
+func _add_prop(parent: Node3D, node: Node3D, world_pos: Vector3, yaw: float, radius: float = 0.25) -> void:
 	if node == null:
+		return
+	if not MemphisLayout.prop_spot_ok(Vector2(world_pos.x, world_pos.z), radius):
+		dressing_rejects += 1
+		node.free()
 		return
 	node.position = Vector3(world_pos.x, 0, world_pos.z)
 	node.rotation.y = yaw

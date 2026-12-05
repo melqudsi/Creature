@@ -330,13 +330,19 @@ func _spread_seed_rows(rows: Array) -> Array:
 	for row in rows:
 		if typeof(row) != TYPE_DICTIONARY:
 			continue
-		var tile := Vector2(float(row.get("x", 0.0)), float(row.get("y", 0.0)))
+		var typ := str(row.get("type", ""))
+		# Street hygiene: nothing but potholes / cones may be seeded on a road,
+		# and parked vehicles snap to a curb slot.
+		var tile := MemphisLayout.tidy_object_tile(typ,
+			Vector2(float(row.get("x", 0.0)), float(row.get("y", 0.0))))
 		var key := Vector2i(int(floor(tile.x)), int(floor(tile.y)))
 		if used.has(key) or not _seed_tile_open(tile):
 			for _attempt in 10:
 				var cand := GameState.free_drop_tile(
 					tile + Vector2(randf_range(-2.0, 2.0), randf_range(-2.0, 2.0)))
 				var ckey := Vector2i(int(floor(cand.x)), int(floor(cand.y)))
+				if not MemphisLayout.object_tile_ok(typ, cand):
+					continue
 				if not used.has(ckey) and _seed_tile_open(cand):
 					tile = cand
 					key = ckey

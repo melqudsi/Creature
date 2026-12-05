@@ -70,82 +70,84 @@ const ROADS: Array = [
 	{"name": "I-240", "rect": Rect2i(16, 56, 54, 2), "kind": "interstate"},
 	{"name": "I-240", "rect": Rect2i(68, 18, 2, 40), "kind": "interstate"},
 	{"name": "385", "rect": Rect2i(54, 92, 106, 2), "kind": "interstate"},
-	{"name": "Poplar Ave", "rect": Rect2i(16, 34, 140, 2), "kind": "street"},
-	# Union / Madison are split around PYRAMID_PLAZA so no asphalt or NPC
-	# traffic cuts through the Pyramid or the deposit pad.
+	# Dec 5 grid cleanup: every T-junction now overlaps the road it meets (no
+	# hairline seams), stubs past the last cross street are trimmed, and no two
+	# parallel roads sit 0–2 tiles apart (those slivers collected trees, props
+	# and parked cars that read as "in the street"). Madison Ave is gone — its
+	# block north of Union is the Memphis Zoo + Overton Park now.
+	{"name": "Poplar Ave", "rect": Rect2i(16, 34, 138, 2), "kind": "street"},
+	# Union is split around PYRAMID_PLAZA so no asphalt or NPC traffic cuts
+	# through the Pyramid or the deposit pad.
 	{"name": "Union Ave", "rect": Rect2i(16, 28, 7, 2), "kind": "street"},
 	{"name": "Union Ave", "rect": Rect2i(33, 28, 29, 2), "kind": "street"},
-	{"name": "Madison Ave", "rect": Rect2i(16, 24, 7, 2), "kind": "street"},
-	{"name": "Madison Ave", "rect": Rect2i(33, 24, 27, 2), "kind": "street"},
-	{"name": "Beale St", "rect": Rect2i(16, 31, 18, 2), "kind": "street"},
-	{"name": "Cooper St", "rect": Rect2i(50, 30, 2, 28), "kind": "street"},
-	# Walnut Grove reaches back to E Parkway, which ties it into Union (they
-	# connect in the real world; previously disconnected in-game).
-	{"name": "Walnut Grove Rd", "rect": Rect2i(60, 24, 70, 2), "kind": "street"},
+	# Beale sits a full block south of Poplar (it used to run 1 tile from both
+	# Union and Poplar) and ties into Lamar.
+	{"name": "Beale St", "rect": Rect2i(16, 40, 24, 2), "kind": "street"},
+	{"name": "Cooper St", "rect": Rect2i(50, 28, 2, 30), "kind": "street"},
+	# Walnut Grove reaches back to E Parkway, which ties it into Union, and now
+	# runs all the way east (it replaces Dexter Rd, which hugged Poplar).
+	{"name": "Walnut Grove Rd", "rect": Rect2i(60, 24, 100, 2), "kind": "street"},
 	{"name": "E Parkway", "rect": Rect2i(60, 24, 2, 6), "kind": "street"},
-	{"name": "Summer Ave", "rect": Rect2i(16, 8, 95, 2), "kind": "street"},
-	{"name": "Stage Rd", "rect": Rect2i(72, 4, 76, 2), "kind": "street"},
+	{"name": "Summer Ave", "rect": Rect2i(16, 8, 66, 2), "kind": "street"},
+	{"name": "Stage Rd", "rect": Rect2i(80, 4, 60, 2), "kind": "street"},
 	# Front St sits 4 tiles east of Riverside so sidewalks + a row of Downtown
 	# buildings fit between the two (they used to touch).
-	{"name": "Front St", "rect": Rect2i(21, 20, 2, 28), "kind": "street"},
-	{"name": "Riverside Dr", "rect": Rect2i(15, 20, 2, 32), "kind": "street"},
-	{"name": "Elvis Presley Blvd", "rect": Rect2i(54, 58, 2, 54), "kind": "street"},
+	{"name": "Front St", "rect": Rect2i(21, 18, 2, 30), "kind": "street"},
+	{"name": "Riverside Dr", "rect": Rect2i(15, 18, 2, 34), "kind": "street"},
+	{"name": "Elvis Presley Blvd", "rect": Rect2i(54, 56, 2, 56), "kind": "street"},
 	{"name": "Winchester Rd", "rect": Rect2i(24, 76, 136, 2), "kind": "street"},
-	{"name": "Germantown Rd", "rect": Rect2i(118, 18, 2, 72), "kind": "street"},
+	{"name": "Germantown Rd", "rect": Rect2i(118, 18, 2, 68), "kind": "street"},
 	{"name": "Houston Levee Rd", "rect": Rect2i(144, 18, 2, 94), "kind": "street"},
 	# Lamar Ave is diagonal in the real world — approximated as a 3-segment
 	# staircase from Union down to Winchester. Pothole country.
-	{"name": "Lamar Ave", "rect": Rect2i(38, 30, 2, 14), "kind": "street"},
+	{"name": "Lamar Ave", "rect": Rect2i(38, 28, 2, 18), "kind": "street"},
 	{"name": "Lamar Ave", "rect": Rect2i(38, 44, 26, 2), "kind": "street"},
-	{"name": "Lamar Ave", "rect": Rect2i(62, 46, 2, 30), "kind": "street"},
+	{"name": "Lamar Ave", "rect": Rect2i(62, 44, 2, 34), "kind": "street"},
 	# --- Suburban residential side streets (connect to the avenues / interstates) ---
 	# Bartlett (north of I-40)
-	{"name": "Bartlett St", "rect": Rect2i(80, 0, 2, 18), "kind": "street"},
-	{"name": "Bartlett St", "rect": Rect2i(92, 0, 2, 18), "kind": "street"},
-	{"name": "Elmore Rd", "rect": Rect2i(104, 0, 2, 18), "kind": "street"},
-	{"name": "Appling Rd", "rect": Rect2i(128, 0, 2, 18), "kind": "street"},
-	{"name": "Brunswick Rd", "rect": Rect2i(138, 0, 2, 18), "kind": "street"},
-	{"name": "Yale Rd", "rect": Rect2i(70, 12, 90, 2), "kind": "street"},
-	{"name": "Bartlett Cv", "rect": Rect2i(82, 14, 10, 2), "kind": "street"},
+	{"name": "Bartlett St", "rect": Rect2i(80, 0, 2, 20), "kind": "street"},
+	{"name": "Bartlett St", "rect": Rect2i(92, 0, 2, 20), "kind": "street"},
+	{"name": "Elmore Rd", "rect": Rect2i(104, 0, 2, 20), "kind": "street"},
+	{"name": "Appling Rd", "rect": Rect2i(128, 0, 2, 20), "kind": "street"},
+	{"name": "Brunswick Rd", "rect": Rect2i(138, 0, 2, 20), "kind": "street"},
+	{"name": "Yale Rd", "rect": Rect2i(80, 12, 80, 2), "kind": "street"},
 	# East Memphis
-	{"name": "Mendenhall Rd", "rect": Rect2i(76, 18, 2, 40), "kind": "street"},
-	{"name": "Ridgeway Rd", "rect": Rect2i(88, 18, 2, 40), "kind": "street"},
-	{"name": "Kirby Pkwy", "rect": Rect2i(96, 18, 2, 40), "kind": "street"},
-	{"name": "Park Ave", "rect": Rect2i(70, 42, 30, 2), "kind": "street"},
-	{"name": "Quince Rd", "rect": Rect2i(70, 50, 30, 2), "kind": "street"},
+	{"name": "Mendenhall Rd", "rect": Rect2i(76, 18, 2, 60), "kind": "street"},
+	{"name": "Ridgeway Rd", "rect": Rect2i(88, 18, 2, 60), "kind": "street"},
+	{"name": "Kirby Pkwy", "rect": Rect2i(96, 18, 2, 60), "kind": "street"},
+	{"name": "Park Ave", "rect": Rect2i(68, 42, 30, 2), "kind": "street"},
+	{"name": "Quince Rd", "rect": Rect2i(68, 50, 30, 2), "kind": "street"},
 	# Cordova (I-40 to Poplar)
 	{"name": "Cordova Rd", "rect": Rect2i(108, 18, 2, 18), "kind": "street"},
 	{"name": "Trinity Rd", "rect": Rect2i(128, 18, 2, 18), "kind": "street"},
 	{"name": "Berryhill Rd", "rect": Rect2i(152, 18, 2, 18), "kind": "street"},
-	{"name": "Dexter Rd", "rect": Rect2i(100, 30, 60, 2), "kind": "street"},
-	{"name": "Cordova Cv", "rect": Rect2i(130, 26, 8, 2), "kind": "street"},
 	# Germantown (the big empty stretch between Poplar and Winchester)
-	{"name": "Farmington Blvd", "rect": Rect2i(100, 44, 60, 2), "kind": "street"},
-	{"name": "Poplar Estates", "rect": Rect2i(100, 54, 60, 2), "kind": "street"},
+	# Farmington / Poplar Estates line up with Park Ave / Quince across Kirby
+	# (no staggered jogs at the intersection).
+	{"name": "Farmington Blvd", "rect": Rect2i(96, 42, 64, 2), "kind": "street"},
+	{"name": "Poplar Estates", "rect": Rect2i(96, 50, 64, 2), "kind": "street"},
 	{"name": "Forest Hill Irene", "rect": Rect2i(100, 64, 60, 2), "kind": "street"},
-	{"name": "West St", "rect": Rect2i(108, 34, 2, 42), "kind": "street"},
-	{"name": "Hacks Cross Rd", "rect": Rect2i(128, 34, 2, 42), "kind": "street"},
-	{"name": "Johnson Rd", "rect": Rect2i(136, 34, 2, 42), "kind": "street"},
-	{"name": "Red Banks Rd", "rect": Rect2i(152, 34, 2, 42), "kind": "street"},
-	{"name": "Germantown Cv", "rect": Rect2i(110, 48, 8, 2), "kind": "street"},
+	{"name": "West St", "rect": Rect2i(108, 34, 2, 44), "kind": "street"},
+	{"name": "Hacks Cross Rd", "rect": Rect2i(128, 34, 2, 44), "kind": "street"},
+	{"name": "Johnson Rd", "rect": Rect2i(136, 34, 2, 44), "kind": "street"},
+	{"name": "Red Banks Rd", "rect": Rect2i(152, 34, 2, 44), "kind": "street"},
+	{"name": "Germantown Cv", "rect": Rect2i(108, 57, 12, 2), "kind": "street"},
 	# Collierville (Winchester to the south edge)
 	{"name": "West St S", "rect": Rect2i(108, 76, 2, 36), "kind": "street"},
 	{"name": "Hacks Cross S", "rect": Rect2i(128, 76, 2, 36), "kind": "street"},
 	{"name": "Byhalia Rd", "rect": Rect2i(136, 76, 2, 36), "kind": "street"},
 	{"name": "Red Banks S", "rect": Rect2i(152, 76, 2, 36), "kind": "street"},
-	{"name": "South St", "rect": Rect2i(100, 84, 60, 2), "kind": "street"},
-	{"name": "Shelton Rd", "rect": Rect2i(100, 100, 60, 2), "kind": "street"},
-	{"name": "Collierville Cv", "rect": Rect2i(130, 88, 8, 2), "kind": "street"},
+	{"name": "South St", "rect": Rect2i(108, 84, 52, 2), "kind": "street"},
+	{"name": "Shelton Rd", "rect": Rect2i(108, 100, 52, 2), "kind": "street"},
 	# South Memphis residential (avoid the airport + The Dump)
-	{"name": "Lauderdale St", "rect": Rect2i(32, 56, 2, 40), "kind": "street"},
-	{"name": "Person Ave", "rect": Rect2i(42, 56, 2, 54), "kind": "street"},
-	{"name": "Getwell Rd", "rect": Rect2i(64, 56, 2, 20), "kind": "street"},
-	{"name": "Perkins Rd", "rect": Rect2i(82, 58, 2, 18), "kind": "street"},
-	{"name": "Hickory Hill", "rect": Rect2i(92, 58, 2, 18), "kind": "street"},
+	# Lauderdale / Person end at Winchester: south of it is the Dump (old
+	# world), whose fixed trees and buildings the streets used to run through.
+	{"name": "Lauderdale St", "rect": Rect2i(32, 56, 2, 22), "kind": "street"},
+	{"name": "Person Ave", "rect": Rect2i(42, 56, 2, 22), "kind": "street"},
+	{"name": "Perkins Rd", "rect": Rect2i(82, 50, 2, 28), "kind": "street"},
 	{"name": "Raines Rd", "rect": Rect2i(16, 64, 84, 2), "kind": "street"},
-	{"name": "Shelby Dr", "rect": Rect2i(30, 84, 28, 2), "kind": "street"},
 	{"name": "Holmes Rd", "rect": Rect2i(30, 108, 70, 2), "kind": "street"},
-	{"name": "Whitehaven Ct", "rect": Rect2i(34, 68, 8, 2), "kind": "street"},
+	{"name": "Whitehaven Ct", "rect": Rect2i(32, 70, 12, 2), "kind": "street"},
 ]
 
 ## Per-region procedural scatter (houses/trees/towers). Rects stay inside the
@@ -165,10 +167,12 @@ const SCATTER_SPECS: Array = [
 	{"rect": Rect2i(7, 27, 6, 16), "trees": 8},                   # Mud Island park
 ]
 
-## Overton Park: trees east of the zoo (not inside the zoo footprint).
+## Overton Park: a small wooded green west of the zoo, between the Pyramid
+## plaza and Lamar (I-40 to Union). Trees are added AFTER landmark clearing.
+const OVERTON_RECT := Rect2i(33, 20, 7, 8)
 const OVERTON_PARK_TREES: Array[Vector2i] = [
-	Vector2i(58, 21), Vector2i(60, 22), Vector2i(62, 21),
-	Vector2i(58, 23), Vector2i(61, 23), Vector2i(63, 22),
+	Vector2i(34, 21), Vector2i(37, 21), Vector2i(35, 23),
+	Vector2i(38, 24), Vector2i(34, 26), Vector2i(37, 26),
 ]
 
 # ---------------------------------------------------------------------------
@@ -180,13 +184,21 @@ const UOFM_RECT := Rect2i(56, 37, 7, 5)          # south of Poplar, east Midtown
 const UOFM_BUILDINGS: Array[Vector2i] = [
 	Vector2i(58, 38), Vector2i(61, 38), Vector2i(59, 40),
 ]
-const ZOO_RECT := Rect2i(46, 20, 11, 9)             # expanded north, still south of I-40
-const ZOO_GATE_TILE := Vector2i(51, 25)             # centered entrance wall/gate
-const TIGER_ENCLOSURE := Rect2i(47, 21, 4, 4)       # west pen — south opening to walkway
-const BEAR_ENCLOSURE := Rect2i(52, 21, 4, 4)        # east pen — south opening to walkway
-const ZOO_WALKWAY := Rect2i(51, 21, 1, 6)           # center lane between pens and gate
-const ZOO_RESPAWN_TILE := Vector2(51.0, 22.5)
-const SHELBY_RECT := Rect2i(96, 26, 13, 9)       # off Walnut Grove
+## Memphis Zoo (Dec 5 redesign): the whole block between I-40, Union, Overton
+## Park and E Parkway. Gate on Union (south, camera side); a cross path joins
+## two big habitats with a lagoon between them; gardens flank the entry plaza.
+const ZOO_RECT := Rect2i(40, 20, 20, 8)
+## Gate posts straddle world x = ZOO_GATE_TILE.x (between tiles 49 and 50).
+const ZOO_GATE_TILE := Vector2i(50, 27)
+const TIGER_ENCLOSURE := Rect2i(41, 20, 7, 4)       # west habitat, opens onto the cross path
+const BEAR_ENCLOSURE := Rect2i(52, 20, 7, 4)        # east habitat, opens onto the cross path
+const ZOO_LAGOON := Rect2i(48, 20, 4, 3)            # central lagoon (solid / not walkable)
+const ZOO_CROSS_PATH := Rect2i(41, 24, 18, 1)
+const ZOO_WALKWAY := Rect2i(49, 24, 2, 4)           # gate -> cross path
+const ZOO_PLAZA := Rect2i(46, 25, 8, 2)
+const ZOO_KIOSKS: Array[Vector2i] = [Vector2i(43, 26), Vector2i(56, 26)]
+const ZOO_RESPAWN_TILE := Vector2(49.0, 24.0)
+const SHELBY_RECT := Rect2i(98, 26, 10, 8)       # off Walnut Grove, between Kirby + Cordova Rd
 const SHELBY_LAKE_CENTER := Vector2(102.5, 30.5)
 const SHELBY_LAKE_RADIUS := 2.6
 const AIRPORT_RECT := Rect2i(58, 82, 15, 10)     # east of EP Blvd, South Memphis
@@ -198,15 +210,18 @@ const TOM_LEE_TREES: Array[Vector2i] = [
 	Vector2i(17, 44), Vector2i(18, 47), Vector2i(17, 50),
 ]
 ## Hand-placed trees around Shelby Farms park (lake tiles stay clear).
+## (Several used to sit on Kirby Pkwy / Cordova Rd asphalt.)
 const SHELBY_TREES: Array[Vector2i] = [
-	Vector2i(97, 27), Vector2i(99, 27), Vector2i(106, 27), Vector2i(108, 28),
-	Vector2i(96, 29), Vector2i(96, 32), Vector2i(108, 30), Vector2i(108, 33),
-	Vector2i(97, 33), Vector2i(100, 33), Vector2i(105, 33), Vector2i(107, 33),
+	Vector2i(99, 27), Vector2i(106, 27), Vector2i(98, 29), Vector2i(107, 29),
+	Vector2i(98, 32), Vector2i(107, 31), Vector2i(99, 33), Vector2i(101, 33),
+	Vector2i(104, 33), Vector2i(106, 33),
 ]
 ## Kroger sites: Midtown, East Memphis, Germantown. Store box + parking lot
 ## east of it (parked Altimas + carts are seeded there — see slice6 seeds).
 const KROGER_SITES: Array[Vector2i] = [
-	Vector2i(44, 50), Vector2i(85, 42), Vector2i(122, 58),
+	# East Memphis store moved off Park Ave / Ridgeway (the old (85, 42) box
+	# sat on the asphalt).
+	Vector2i(44, 50), Vector2i(82, 45), Vector2i(122, 58),
 ]
 
 ## Landmark footprints: pre-seeded scatter (houses/trees/towers) inside these
@@ -214,7 +229,7 @@ const KROGER_SITES: Array[Vector2i] = [
 ## rejecting during sampling) keeps the RNG draw sequence — and therefore every
 ## OTHER scatter position — identical to pre-landmark builds.
 static func landmark_clear_rects() -> Array:
-	var rects: Array = [UOFM_RECT, ZOO_RECT, SHELBY_RECT, AIRPORT_RECT, TOM_LEE_RECT, PYRAMID_PAD]
+	var rects: Array = [UOFM_RECT, ZOO_RECT, OVERTON_RECT, SHELBY_RECT, AIRPORT_RECT, TOM_LEE_RECT, PYRAMID_PAD]
 	for site in KROGER_SITES:
 		rects.append(Rect2i(site - Vector2i(1, 1), Vector2i(6, 4)))
 	return rects
@@ -228,6 +243,19 @@ static func landmark_solid_tiles() -> Array[Vector2i]:
 		out.append(FEDEX_HUB + d)
 		for site in KROGER_SITES:
 			out.append(site + d)
+	out.append_array(zoo_solid_tiles())
+	return out
+
+## Zoo structures nav must route around: the lagoon, the two kiosks and the
+## two gate pylons (the 2-tile entry between them stays open).
+static func zoo_solid_tiles() -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	for y in range(ZOO_LAGOON.position.y, ZOO_LAGOON.end.y):
+		for x in range(ZOO_LAGOON.position.x, ZOO_LAGOON.end.x):
+			out.append(Vector2i(x, y))
+	out.append_array(ZOO_KIOSKS)
+	out.append(Vector2i(ZOO_GATE_TILE.x - 2, ZOO_GATE_TILE.y))
+	out.append(Vector2i(ZOO_GATE_TILE.x + 1, ZOO_GATE_TILE.y))
 	return out
 
 static func zoo_respawn_tile() -> Vector2:
@@ -239,51 +267,6 @@ static func enclosure_for_form(form_key: String) -> Rect2i:
 	if form_key == FormDefs.MEMPHIS_BEAR:
 		return BEAR_ENCLOSURE
 	return Rect2i()
-
-## Pen fences with explicit south-side openings so players/animals can pass.
-## Segments are in world tile coordinates (same space as ground quads).
-static func zoo_fence_segments() -> Array:
-	var segs: Array = []
-	for enc in [TIGER_ENCLOSURE, BEAR_ENCLOSURE]:
-		var x0 := float(enc.position.x)
-		var x1 := float(enc.end.x)
-		var y0 := float(enc.position.y)
-		var y1 := float(enc.end.y)
-		var gap_center := (x0 + x1) * 0.5
-		var gap_half := 0.45
-		# North full span.
-		segs.append([Vector3(x0, 0, y0), Vector3(x1, 0, y0)])
-		# West + east full spans.
-		segs.append([Vector3(x0, 0, y0), Vector3(x0, 0, y1)])
-		segs.append([Vector3(x1, 0, y0), Vector3(x1, 0, y1)])
-		# South split into two rails with a center opening.
-		segs.append([Vector3(x0, 0, y1), Vector3(gap_center - gap_half, 0, y1)])
-		segs.append([Vector3(gap_center + gap_half, 0, y1), Vector3(x1, 0, y1)])
-	# Center divider/walkway rail keeps the pens visually separate.
-	var wx := float(ZOO_WALKWAY.position.x)
-	var wy0 := float(ZOO_WALKWAY.position.y)
-	var wy1 := float(ZOO_WALKWAY.end.y)
-	segs.append([Vector3(wx, 0, wy0), Vector3(wx, 0, wy1)])
-	segs.append([Vector3(wx + 1.0, 0, wy0), Vector3(wx + 1.0, 0, wy1)])
-	return segs
-
-static func zoo_pen_posts() -> Array:
-	# Corner posts + opening-edge posts (no floating spheres).
-	var posts: Array = []
-	for enc in [TIGER_ENCLOSURE, BEAR_ENCLOSURE]:
-		var x0 := float(enc.position.x)
-		var x1 := float(enc.end.x)
-		var y0 := float(enc.position.y)
-		var y1 := float(enc.end.y)
-		var gap_center := (x0 + x1) * 0.5
-		var gap_half := 0.45
-		posts.append(Vector3(x0, 0, y0))
-		posts.append(Vector3(x1, 0, y0))
-		posts.append(Vector3(x0, 0, y1))
-		posts.append(Vector3(x1, 0, y1))
-		posts.append(Vector3(gap_center - gap_half, 0, y1))
-		posts.append(Vector3(gap_center + gap_half, 0, y1))
-	return posts
 
 static func zoo_enclosure_center(enc: Rect2i) -> Vector2:
 	return Vector2(enc.position) + Vector2(enc.size) * 0.5
@@ -539,7 +522,6 @@ static func _scatter() -> Dictionary:
 		for dx in range(PYRAMID_PAD.size.x):
 			used[PYRAMID_PAD.position + Vector2i(dx, dy)] = true
 	for t in OVERTON_PARK_TREES:
-		trees.append(t)
 		used[t] = true
 	# Street-snapped suburban / midtown lots first so trees never land on them.
 	_register_street_house_lots(used, houses)
@@ -553,8 +535,10 @@ static func _scatter() -> Dictionary:
 		_fill(rng, rect, int(spec.get("towers", 0)), towers, used)
 	# Landmarks claim their footprints AFTER generation (see landmark_clear_rects).
 	var clear := landmark_clear_rects()
+	var kept_trees := _outside_rects(trees, clear)
+	kept_trees.append_array(OVERTON_PARK_TREES)
 	_scatter_cache = {
-		"trees": _outside_rects(trees, clear),
+		"trees": kept_trees,
 		"houses": _outside_rects(houses, clear),
 		"towers": _outside_rects(towers, clear),
 		"shops": _outside_rects(shops, clear),
@@ -615,15 +599,23 @@ static func house_face_dir(tile: Vector2i) -> Vector2i:
 	return _nearest_road_dir(tile)
 
 
-static func house_face_yaw(tile: Vector2i) -> float:
-	var d := house_face_dir(tile)
+## Yaw that turns a -Z-fronted mesh toward `d` (the street it faces).
+## Godot Y rotation maps (0,0,-1) to (-sin a, 0, -cos a): +X needs -PI/2.
+## (Before Dec 5 the E/W cases were swapped, so east/west-facing houses and
+## shops showed their backs to the street and their driveways, mailboxes and
+## hedges were planted behind the house.)
+static func face_yaw_for_dir(d: Vector2i) -> float:
 	if d.x > 0:
-		return PI * 0.5
-	if d.x < 0:
 		return -PI * 0.5
+	if d.x < 0:
+		return PI * 0.5
 	if d.y > 0:
 		return PI
 	return 0.0
+
+
+static func house_face_yaw(tile: Vector2i) -> float:
+	return face_yaw_for_dir(house_face_dir(tile))
 
 
 static func house_driveway_tile(house: Vector2i) -> Vector2i:
@@ -770,14 +762,7 @@ static func city_face_dir(tile: Vector2i) -> Vector2i:
 
 
 static func city_face_yaw(tile: Vector2i) -> float:
-	var d := city_face_dir(tile)
-	if d.x > 0:
-		return PI * 0.5
-	if d.x < 0:
-		return -PI * 0.5
-	if d.y > 0:
-		return PI
-	return 0.0
+	return face_yaw_for_dir(city_face_dir(tile))
 
 
 static func _urban_reserved(tile: Vector2i, face: Vector2i, side_span: int, back: int) -> Array[Vector2i]:
@@ -853,6 +838,8 @@ static func _register_city_buildings(used: Dictionary, towers: Array[Vector2i], 
 		Vector2i(53, 36), Vector2i(53, 44), Vector2i(53, 52),
 	]
 	for tile in curated:
+		if is_pyramid_plaza(tile):
+			continue
 		if used.has(tile) or is_road(tile) or is_water(tile) or not _tile_in_map(tile):
 			continue
 		if OLD_WORLD_RECT.has_point(tile) or GameConfig.LANDFILL_RECT.has_point(tile):
@@ -952,3 +939,175 @@ static func vehicle_tile_clear(tile: Vector2i) -> bool:
 		if center.distance_to(Vector2(b)) < VEHICLE_TREE_CLEAR:
 			return false
 	return true
+
+
+# ---------------------------------------------------------------------------
+# Street hygiene (Dec 5): nothing decorative or seeded may sit on asphalt.
+# ---------------------------------------------------------------------------
+
+## Types that legitimately live ON the road (hazards painted into a lane).
+const ROAD_OK_TYPES := {"pothole": true, "cone": true}
+const PARKED_VEHICLE_TYPES := {"altima": true, "charger": true, "truck": true, "karen": true, "bus": true, "cart": true}
+
+static func _tile_of(p: Vector2) -> Vector2i:
+	return Vector2i(int(floor(p.x)), int(floor(p.y)))
+
+
+## True when a prop of `radius` (world units) centered at world xz `p` stays
+## off every road, the river, the Pyramid plaza and solid tiles. World xz and
+## tile space share units (TILE_SIZE 1): tile t spans [t, t+1).
+static func prop_spot_ok(p: Vector2, radius: float = 0.25, allow_blocked: bool = false) -> bool:
+	var pts: Array[Vector2] = [p]
+	if radius > 0.0:
+		pts.append_array([p + Vector2(radius, 0), p - Vector2(radius, 0),
+			p + Vector2(0, radius), p - Vector2(0, radius)])
+	var blocked := blocked_tiles()
+	for q in pts:
+		var t := _tile_of(q)
+		if not _tile_in_map(t) or is_road(t) or is_water(t) or is_pyramid_plaza(t):
+			return false
+		if not allow_blocked and blocked.has(t):
+			return false
+	return true
+
+
+## True when a world_objects row of `type_key` may rest on `tile` (tile space).
+static func object_tile_ok(type_key: String, tile: Vector2) -> bool:
+	if ROAD_OK_TYPES.has(type_key):
+		return true
+	var t := _tile_of(tile)
+	if not _tile_in_map(t) or is_road(t) or is_water(t) or is_pyramid_plaza(t):
+		return false
+	if TIGER_ENCLOSURE.has_point(t) or BEAR_ENCLOSURE.has_point(t):
+		return false
+	if PARKED_VEHICLE_TYPES.has(type_key) and in_car_free_park(t):
+		return false
+	return not blocked_tiles().has(t)
+
+
+## Fenced parks / campus where no car is ever parked (Zoo, Overton, Shelby
+## Farms, UofM, Tom Lee).
+static func in_car_free_park(t: Vector2i) -> bool:
+	for r in [ZOO_RECT, OVERTON_RECT, SHELBY_RECT, UOFM_RECT, TOM_LEE_RECT]:
+		if (r as Rect2i).has_point(t):
+			return true
+	return false
+
+
+## Off-road tile right beside a road (a curb slot) nearest to `from`, for a
+## parked vehicle. Prefers slots with full building/tree clearance; falls back
+## to any open off-road tile so we never return asphalt.
+static func nearest_curb_tile(from: Vector2, max_radius: int = 8) -> Vector2:
+	var start := _tile_of(from)
+	var fallback := Vector2(-1, -1)
+	var blocked := blocked_tiles()
+	for radius in range(0, max_radius + 1):
+		var best := Vector2(-1, -1)
+		var best_d := INF
+		for dx in range(-radius, radius + 1):
+			for dy in range(-radius, radius + 1):
+				if maxi(absi(dx), absi(dy)) != radius:
+					continue
+				var t := start + Vector2i(dx, dy)
+				if not _tile_in_map(t) or is_road(t) or is_water(t) or is_pyramid_plaza(t) or blocked.has(t):
+					continue
+				if GameConfig.LANDFILL_RECT.has_point(t) or in_car_free_park(t):
+					continue
+				if TIGER_ENCLOSURE.has_point(t) or BEAR_ENCLOSURE.has_point(t):
+					continue
+				var beside_road := false
+				for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+					if is_road(t + d):
+						beside_road = true
+						break
+				if not beside_road:
+					if fallback.x < 0:
+						fallback = Vector2(t)
+					continue
+				var dist := from.distance_to(Vector2(t) + Vector2(0.5, 0.5))
+				if dist < best_d and vehicle_tile_clear(t):
+					best_d = dist
+					best = Vector2(t)
+				elif fallback.x < 0:
+					fallback = Vector2(t)
+		if best.x >= 0:
+			return best
+	if fallback.x >= 0:
+		return fallback
+	return nearest_offroad_tile(from, blocked)
+
+
+## Where a world_objects row should rest so it never sits on a road: vehicles
+## snap to a curb slot, everything else to the nearest open off-road tile.
+## Returns `tile` unchanged when it is already fine.
+static func tidy_object_tile(type_key: String, tile: Vector2) -> Vector2:
+	if object_tile_ok(type_key, tile):
+		return tile
+	if PARKED_VEHICLE_TYPES.has(type_key):
+		var c := nearest_curb_tile(tile)
+		if object_tile_ok(type_key, c):
+			return c
+	# Nearest tile this type may rest on (spiral out from the original tile).
+	var start := _tile_of(tile)
+	for radius in range(1, 24):
+		var best := Vector2i(-1, -1)
+		var best_d := INF
+		for dx in range(-radius, radius + 1):
+			for dy in range(-radius, radius + 1):
+				if maxi(absi(dx), absi(dy)) != radius:
+					continue
+				var t := start + Vector2i(dx, dy)
+				if not object_tile_ok(type_key, Vector2(t)):
+					continue
+				var d := Vector2(t).distance_squared_to(Vector2(start))
+				if d < best_d:
+					best_d = d
+					best = t
+		if best.x >= 0:
+			return Vector2(best)
+	return nearest_offroad_tile(tile, blocked_tiles())
+
+
+## Deterministic per-house yard props: [{kind, pos (world), yaw, radius}].
+## Shared by WorldMap and scripts/debug/layout_audit.gd (kept here, not in
+## WorldMap, so the headless audit loads it without autoloads). `radius` is the
+## footprint _add_prop checks against roads / solid tiles (driveways: center
+## only — flat paving meets the curb on purpose, but never sits on asphalt).
+static func suburb_dressing_plan() -> Array:
+	var out: Array = []
+	var rng := RandomNumberGenerator.new()
+	rng.seed = SCATTER_SEED + 77
+	var house_i := 0
+	for pos in house_tiles():
+		var region := region_name(Vector2(pos))
+		if not is_house_snap_region(region):
+			continue
+		if GameConfig.LANDFILL_RECT.has_point(pos):
+			continue
+		house_i += 1
+		var wp := GameConfig.tile_to_world(Vector2(pos))
+		var yaw := house_face_yaw(pos)
+		var forward := Vector3(0, 0, -1).rotated(Vector3.UP, yaw)
+		var right := Vector3(1, 0, 0).rotated(Vector3.UP, yaw)
+		var drive_len := float(LOT_SETBACK) - 0.85
+		# Driveway from the front door across the front yard to the curb.
+		out.append({"kind": "driveway", "pos": wp + forward * (0.55 + drive_len * 0.5), "yaw": yaw, "radius": 0.0})
+		# Mailbox at the street end of the driveway, on the lawn by the sidewalk.
+		out.append({"kind": "mailbox", "pos": wp + forward * (float(LOT_SETBACK) - 1.15) - right * 0.7, "yaw": yaw, "radius": 0.15})
+		# Every rng draw happens whether or not the prop survives the road
+		# check, so the dressing stays identical on every client.
+		var r_hedge := rng.randf()
+		var r_fence := rng.randf()
+		var r_picnic := rng.randf()
+		var r_bbq := rng.randf()
+		if r_hedge < 0.22:
+			out.append({"kind": "hedge", "pos": wp + right * 2.0 - forward * 0.2, "yaw": yaw, "radius": 0.45})
+		if r_fence < 0.16:
+			out.append({"kind": "fence", "alt": house_i % 2 == 0, "pos": wp - forward * 1.6 + right * 0.4, "yaw": yaw + PI * 0.5, "radius": 0.5})
+		if r_picnic < 0.10:
+			out.append({"kind": "picnic", "pos": wp - forward * 1.6 - right * 1.4, "yaw": yaw, "radius": 0.4})
+		elif r_bbq < 0.12:
+			out.append({"kind": "bbq", "pos": wp - forward * 1.5 - right * 1.2, "yaw": yaw, "radius": 0.3})
+		if house_i % 8 == 0:
+			out.append({"kind": "yard_lamp", "pos": wp + forward * 1.4 + right * 1.8, "yaw": yaw, "radius": 0.2})
+	return out
