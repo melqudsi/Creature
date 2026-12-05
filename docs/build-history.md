@@ -4,7 +4,17 @@ This is the build-by-build record of **Creature**, moved out of `README.md` on 2
 
 **Current rules and setup live in the topic docs** (`docs/gameplay-features.md`, `docs/architecture-networking.md`, `docs/build-deploy-testing.md`, and the rest of the routing table in [`_agent_index.md`](../_agent_index.md)). Later builds supersede earlier slice notes in this file — treat this as history, not the live design.
 
-The current shipped build is **`build 2026-12-04b`**.
+The current shipped build is **`build 2026-12-04c`**.
+
+## Blastoff freeze fix and main-thread loop guards (`build 2026-12-04c`)
+
+Hotfix after the first live $1,000,000 Blastoff (run 6, 2026-12-04 11:30 PM CT). No database changes. Run 6 stays in `blastoff` until someone taps **Start New Run**.
+
+- **Root cause:** an unbounded recursion in `pyramid_hud.gd`, there since the $1M overhaul (`6b0af86`). While `RunManager.is_blastoff()` was true and the recap was not yet visible, `_refresh()` called `_show_recap()`, which called `_set_buff_chrome_hidden(false)`, which called `_refresh()` again. `_process()` also called `_set_buff_chrome_hidden(false)` every frame, so the loop restarted each frame. The desktop debug build aborted with "Stack overflow" (1,024 errors in 30s in the repro). The web release build froze, first at the final deposit and then on every reload once the HUD came up after spawn. The recap never appeared, and the HUD showed `$0 · BLASTOFF`, which looked like a new round had started.
+- **Fix:** `_set_buff_chrome_hidden()` only acts on a hide or show change. It never calls `_refresh()` synchronously: on show it queues one deferred refresh. `_refresh()` and `_show_recap()` have re-entry guards.
+- **Reload into Blastoff:** `blastoff_started` (FX, SFX, zoom) fires only on a live `active` → `blastoff` change, not on the first row ingested after a page load. The recap still shows through `run_updated`. Stunts that landed before you loaded are marked seen without replaying toasts.
+- **Loop guards:** `GridNav._line_tiles` (Bresenham) is capped at `dx + dy + 2` steps. `_reconstruct_path` is capped at `came_from.size() + 1`. The A* expansion is capped at `MAP_W * MAP_H + 64`.
+- **Tested:** the GamePc2 desktop client ran against a local mock of the Supabase REST API, seeded with the live run-6 row and all 364 live `world_objects`. Three paths ran with no errors: refresh into Blastoff (recap and Start New Run visible), final $750 deposit at $999,250 → Blastoff → Start New Run → run 7 (world wiped and reseeded to 326 objects), and refresh into Blastoff → Start New Run → spawn. The old code in the same refresh-into-Blastoff run logged 1,024 recursion errors in 30s.
 
 ## Playtest bugfixes for Autopilot, admin close, Drop, hamburger, hijack, and offline seed (`build 2026-12-04b`)
 

@@ -10,6 +10,10 @@ extends Control
 @onready var _recap_body: Label = $RecapPanel/Margin/VBox/RecapBody
 @onready var _new_run_btn: Button = $RecapPanel/Margin/VBox/NewRunButton
 
+var _chrome_hidden := false
+var _refresh_queued := false
+var _in_refresh := false
+var _showing_recap := false
 var _reset_busy := false
 var _milestone: Label
 var _stats_btn: Button
@@ -174,6 +178,15 @@ func _on_local_deposit(_pos: Vector3, amount: int) -> void:
 
 
 func _refresh() -> void:
+	# Re-entry guard: nothing reached from here may loop back into _refresh.
+	if _in_refresh:
+		return
+	_in_refresh = true
+	_refresh_body()
+	_in_refresh = false
+
+
+func _refresh_body() -> void:
 	visible = RunManager.is_available()
 	if not visible:
 		if _recap:
@@ -239,8 +252,9 @@ func _refresh_overdrive() -> void:
 
 
 func _show_recap() -> void:
-	if not _recap:
+	if not _recap or _showing_recap:
 		return
+	_showing_recap = true
 	if _buff_overlay:
 		_buff_overlay.visible = false
 	_set_buff_chrome_hidden(false)
@@ -278,6 +292,7 @@ func _show_recap() -> void:
 	if _recap_body:
 		_recap_body.text = "\n".join(lines)
 	_recap.visible = true
+	_showing_recap = false
 
 
 func _on_new_run_pressed() -> void:
@@ -843,10 +858,29 @@ func _on_buff_picked(buff_id: String, stage_n: int) -> void:
 		GameState.show_toast("Couldn't take that buff — try another.")
 
 
+## Hide the HUD chrome under the buff picker; restore it when the picker closes.
+## Called every frame from _process, so it must stay cheap and must never call
+## _refresh() synchronously: _refresh -> _show_recap -> here -> _refresh was an
+## unbounded recursion at Blastoff that froze the web build (build 2026-12-04c).
 func _set_buff_chrome_hidden(hidden: bool) -> void:
+	var changed := hidden != _chrome_hidden
+	_chrome_hidden = hidden
+	if hidden:
+		for n in [_label, _bar, _milestone, _bag_pill, _overdrive, _feed_box]:
+			if n:
+				n.visible = false
+		return
+	if not changed:
+		return
 	for n in [_label, _bar, _milestone, _bag_pill, _overdrive, _feed_box]:
 		if n:
-			n.visible = not hidden
-	if hidden:
-		return
-	_refresh()
+			n.visible = true
+	if not _refresh_queued:
+		_refresh_queued = true
+		call_deferred("_deferred_refresh")
+
+
+func _deferred_refresh() -> void:
+	_refresh_queued = false
+	if is_inside_tree():
+		_refresh()

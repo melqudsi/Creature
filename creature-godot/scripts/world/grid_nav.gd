@@ -141,7 +141,11 @@ static func find_path(
 	var g_score: Dictionary = {start: 0.0}
 	var f_score: Dictionary = {start: _heuristic(start, goal)}
 
-	while not open.is_empty():
+	# Hard cap on expansions (the whole map is MAP_W * MAP_H tiles) so a
+	# pathological search can never hang the main thread.
+	var expand_budget := GameConfig.MAP_W * GameConfig.MAP_H + 64
+	while not open.is_empty() and expand_budget > 0:
+		expand_budget -= 1
 		var current := _pop_lowest(open, f_score)
 		open_lookup.erase(current)
 
@@ -283,7 +287,11 @@ static func _line_tiles(from: Vector2i, to: Vector2i) -> Array[Vector2i]:
 	var sx := 1 if to.x > from.x else -1
 	var sy := 1 if to.y > from.y else -1
 	var err := dx - dy
-	while true:
+	# Bresenham visits at most dx + dy + 1 tiles; cap it so bad input can never
+	# spin the main thread.
+	var guard := dx + dy + 2
+	while guard > 0:
+		guard -= 1
 		tiles.append(Vector2i(x, y))
 		if x == to.x and y == to.y:
 			break
@@ -304,7 +312,11 @@ static func _heuristic(a: Vector2i, b: Vector2i) -> float:
 static func _reconstruct_path(came_from: Dictionary, goal: Vector2i) -> Array[Vector2]:
 	var path: Array[Vector2] = []
 	var current := goal
-	while came_from.has(current):
+	# A cycle in came_from would loop forever; a real path never has more steps
+	# than came_from has entries.
+	var guard := came_from.size() + 1
+	while came_from.has(current) and guard > 0:
+		guard -= 1
 		path.push_front(Vector2(current))
 		current = came_from[current]
 	return path

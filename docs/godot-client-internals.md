@@ -81,3 +81,9 @@ The top-left menu dropdown uses `z_index = 80` and an opaque dark panel style so
 - `GameState.blocked_tiles` is a Dictionary (Array lookup made A* crawl on ~1,600 water tiles).
 - Per-frame loops over NPCs must not nest scans (past bug: `npc_humans._check_kills()` ran per human per frame → ~98k distance checks). Keep O(n) per frame.
 - Occlusion fade runs at 10Hz, not per frame. HUD `house_action()` / money buttons run at 5 Hz. Follow that pattern for new periodic scans.
+
+## Main-thread safety rules (build 2026-12-04c)
+
+- HUD helpers that run every frame (for example `pyramid_hud._set_buff_chrome_hidden`) must stay cheap and must never call `_refresh()` synchronously. Act only on a state change and use `call_deferred`. `_refresh()` and `_show_recap()` have re-entry guards. A sync cycle `_refresh → _show_recap → _set_buff_chrome_hidden → _refresh` froze the web build at Blastoff.
+- Every `while` loop needs an explicit bound. GridNav caps Bresenham at `dx + dy + 2`, path reconstruction at `came_from.size() + 1`, and A* expansions at `MAP_W * MAP_H + 64`. Await loops that yield a frame (`await get_tree().process_frame`) are fine.
+- `RunManager.blastoff_started` fires only on a live transition (a row had already been ingested). A page load into an existing Blastoff shows the recap through `run_updated`.

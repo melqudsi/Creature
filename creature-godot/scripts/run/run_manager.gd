@@ -177,6 +177,8 @@ func apply_server_row(row: Dictionary) -> void:
 		if prev_seen.has(k):
 			continue
 		_seen_stunts[k] = true
+		if not had_row:
+			continue # first load: stunts already landed before we joined; no replayed toasts
 		var actor := str(stunts_by.get(k, "Someone"))
 		var bonus := RunDefs.stunt_bonus(k, stage)
 		var toast := RunDefs.stunt_toast(k, actor)
@@ -195,7 +197,9 @@ func apply_server_row(row: Dictionary) -> void:
 		_broadcast_run_activity(prev_charge, prev_stage, prev_deposits, prev_status)
 	if status == "blastoff" and blastoff_at != _last_blastoff_at:
 		_last_blastoff_at = blastoff_at
-		if prev_status != "blastoff":
+		# Only a live transition plays the Blastoff FX/SFX. Loading a run that is
+		# already in Blastoff (page refresh) just shows the recap via run_updated.
+		if had_row and prev_status != "blastoff":
 			blastoff_started.emit(last_row)
 	run_updated.emit(last_row)
 	var me = GameState.player_creature
