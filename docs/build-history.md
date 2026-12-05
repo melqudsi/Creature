@@ -4,7 +4,15 @@ This is the build-by-build record of **Creature**, moved out of `README.md` on 2
 
 **Current rules and setup live in the topic docs** (`docs/gameplay-features.md`, `docs/architecture-networking.md`, `docs/build-deploy-testing.md`, and the rest of the routing table in [`_agent_index.md`](../_agent_index.md)). Later builds supersede earlier slice notes in this file — treat this as history, not the live design.
 
-The current shipped build is **`build 2026-12-04c`**.
+The current shipped build is **`build 2026-12-05a`**.
+
+## Brake lights moved to the rear of every vehicle (`build 2026-12-05a`)
+
+Hotfix. No database changes.
+
+- **Bug:** NPC traffic yield/brake lamps (`YieldLights` in `npc_traffic.gd`) were placed at local **+Z**. Vehicle meshes and movement treat **+Z as the nose** (headlights, windshield, and grille already sit there; `Creature` and `NpcTraffic` aim +Z along the travel direction), so the bright red lamps lit up on the front bumper. Moe noticed it first on Altimas. The same helper is used for Chargers, trucks, and MATA buses, so those were wrong too.
+- **Fix:** those lamps now sit at **-Z**, on the rear bumper, at the same Z as the mesh taillights for each body. Headlights stay on the front. Parked cars and player-driven forms already used the mesh headlights (+Z) and taillights (-Z) and did not need a change. The shopping cart and BBQ smoker have no lamps.
+- **Not in this build:** no Karen ability or perk was added.
 
 ## Blastoff freeze fix and main-thread loop guards (`build 2026-12-04c`)
 

@@ -673,16 +673,22 @@ func _vehicle_radius(v: Dictionary) -> float:
 	return 0.55
 
 func _attach_vehicle_lights(node: Node3D, type_key: String) -> void:
-	var half_z := 0.72
+	# Vehicle meshes and movement all treat local +Z as the nose (ObjectMesh
+	# headlights / windshield / grille sit at +Z; Creature and NpcTraffic aim
+	# +Z along the travel direction). Brake and hazard lamps belong at -Z.
+	# Z values match ObjectMesh._add_vehicle_lights rear_z for each body.
+	var rear_z := -0.54
 	match type_key:
-		"bus":
-			half_z = 1.05
+		"bus", "mata_bus":
+			rear_z = -1.12
 		"truck":
-			half_z = 0.95
+			rear_z = -0.90
 		"charger":
-			half_z = 0.74
+			rear_z = -0.63
+		"karen":
+			rear_z = -0.68
 		_:
-			half_z = 0.70
+			rear_z = -0.54
 	var lights := Node3D.new()
 	lights.name = "YieldLights"
 	node.add_child(lights)
@@ -698,7 +704,7 @@ func _attach_vehicle_lights(node: Node3D, type_key: String) -> void:
 		mat.emission = Color(0.9, 0.08, 0.05)
 		mat.emission_energy_multiplier = 0.0
 		lamp.material_override = mat
-		lamp.position = Vector3(0.22 * side, 0.28, half_z)
+		lamp.position = Vector3(0.22 * side, 0.28, rear_z)
 		lights.add_child(lamp)
 	var prompt := Label3D.new()
 	prompt.name = "HijackPrompt"
